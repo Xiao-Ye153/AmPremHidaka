@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { API_BASE_URL, API_ENDPOINTS, PLAN_FALLBACK } from "@/config/api";
+import { GATEWAYS, PLAN_FALLBACK, type Gateway } from "@/config/api";
 
 export type HealthResult = {
   online: boolean;
@@ -11,6 +11,8 @@ export type HealthResult = {
   total?: number | undefined;
   today?: number | undefined;
   checkedAt: string;
+  httpStatus?: number | undefined;
+  reason?: string | undefined;
 };
 
 export type PlanInfo = {
@@ -89,20 +91,24 @@ export function errorMessageFor(code?: string): string {
   }
 }
 
+type ApiResponse = { status: number; payload: Record<string, unknown> };
+
 async function callApi(
+  gateway: Gateway,
   path: string,
   init?: RequestInit,
-): Promise<{ status: number; payload: Record<string, unknown> } | null> {
+  timeoutMs = 30000,
+): Promise<ApiResponse | null> {
   try {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    const response = await fetch(`${gateway.baseUrl}${path}`, {
       ...init,
       headers: {
         "content-type": "application/json",
-        origin: API_BASE_URL,
-        referer: `${API_BASE_URL}/`,
+        origin: gateway.baseUrl,
+        referer: `${gateway.baseUrl}/`,
         ...(init?.headers ?? {}),
       },
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     let payload: Record<string, unknown> = {};
     try {
@@ -112,60 +118,89 @@ async function callApi(
       payload = {};
     }
     return { status: response.status, payload };
-  } catch {
+  } catch (error) {
+    console.error(`[api:${gateway.id}] gagal terhubung ke ${gateway.baseUrl}${path}:`, error);
     return null;
   }
+}
+
+/** Gateway dianggap "mati" kalau tidak terhubung sama sekali atau HTTP 5xx. */
+function isGatewayDown(result: ApiResponse | null): boolean {
+  return result === null || result.status >= 500;
+}
+
+/** Coba tiap gateway berurutan sampai ada yang hidup. */
+async function callWithFallback(
+  pick: (gateway: Gateway) => { path: string; init?: RequestInit },
+): Promise<ApiResponse | null> {
+  for (const gateway of GATEWAYS) {
+    const { path, init } = pick(gateway);
+    const result = await callApi(gateway, path, init);
+    if (!isGatewayDown(result)) return result;
+    console.error(`[api:${gateway.id}] down, mencoba gateway berikutnya`);
+  }
+  return null;
+}
+
+async function checkGateway(gateway: Gateway, checkedAt: string): Promise<HealthResult> {
+  const result = await callApi(gateway, gateway.health ?? "/", undefined, 10000);
+  if (!result) return { online: false, checkedAt, reason: "network" };
+  if (gateway.health === null) {
+    // Tidak ada endpoint status: yang penting server menjawab (bukan 5xx).
+    return result.status < 500
+      ? { online: true, httpStatus: result.status, checkedAt }
+      : { online: false, httpStatus: result.status, checkedAt, reason: "http" };
+  }
+  if (result.status >= 400) {
+    return { online: false, httpStatus: result.status, checkedAt, reason: "http" };
+  }
+  const payload = result.payload;
+  const stats = (payload["data"] ?? payload["result"] ?? payload["stats"] ?? payload) as Record<
+    string,
+    unknown
+  >;
+  const pick = (k: string) => payload[k] ?? stats[k];
+  const total = pick("total");
+  const today = pick("today");
+  const explicitFail =
+    payload["status"] === false || payload["success"] === false || payload["status"] === "offline";
+  const gotJson = Object.keys(payload).length > 0;
+  return {
+    online: gotJson && !explicitFail,
+    httpStatus: result.status,
+    ...(gotJson ? {} : { reason: "empty" }),
+    version: typeof pick("version") === "string" ? (pick("version") as string) : undefined,
+    uptime: typeof pick("uptime") === "number" ? (pick("uptime") as number) : undefined,
+    ts: typeof pick("ts") === "string" ? (pick("ts") as string) : undefined,
+    total: total !== undefined && Number.isFinite(Number(total)) ? Number(total) : undefined,
+    today: today !== undefined && Number.isFinite(Number(today)) ? Number(today) : undefined,
+    checkedAt,
+  };
 }
 
 export const getHealth = createServerFn({ method: "GET" }).handler(
   async (): Promise<HealthResult> => {
     const checkedAt = new Date().toISOString();
-    const result = await callApi(API_ENDPOINTS.health);
-    if (!result || result.status >= 400) return { online: false, checkedAt };
-    const payload = result.payload;
-    return {
-      online:
-        payload["status"] === "online" ||
-        payload["status"] === true ||
-        payload["success"] === true ||
-        typeof payload["total"] !== "undefined",
-      version: typeof payload["version"] === "string" ? payload["version"] : undefined,
-      uptime: typeof payload["uptime"] === "number" ? payload["uptime"] : undefined,
-      ts: typeof payload["ts"] === "string" ? payload["ts"] : undefined,
-      total: Number.isFinite(Number(payload["total"])) ? Number(payload["total"]) : undefined,
-      today: Number.isFinite(Number(payload["today"])) ? Number(payload["today"]) : undefined,
-      checkedAt,
-    };
+    let last: HealthResult = { online: false, checkedAt };
+    for (const gateway of GATEWAYS) {
+      const result = await checkGateway(gateway, checkedAt);
+      if (result.online) return result;
+      last = result;
+    }
+    return last;
   },
 );
 
 export const getInfo = createServerFn({ method: "GET" }).handler(async (): Promise<InfoResult> => {
-  if (!API_ENDPOINTS.info) {
-    return {
-      ok: true,
-      plan: {
-        name: PLAN_FALLBACK.name,
-        type: PLAN_FALLBACK.type,
-        duration: PLAN_FALLBACK.duration,
-      },
-      benefits: PLAN_FALLBACK.benefits,
-    };
-  }
-  const result = await callApi(API_ENDPOINTS.info);
-  if (!result || result.status >= 400) return { ok: false };
-  const payload = result.payload;
-  const plan = (payload["plan"] ?? {}) as Record<string, unknown>;
-  const benefits = Array.isArray(payload["benefits"])
-    ? (payload["benefits"] as unknown[]).filter((b): b is string => typeof b === "string")
-    : undefined;
+  // Tidak ada gateway yang punya endpoint info: pakai data statis.
   return {
     ok: true,
     plan: {
-      name: typeof plan["name"] === "string" ? plan["name"] : undefined,
-      type: typeof plan["type"] === "string" ? plan["type"] : undefined,
-      duration: typeof plan["duration"] === "string" ? plan["duration"] : undefined,
+      name: PLAN_FALLBACK.name,
+      type: PLAN_FALLBACK.type,
+      duration: PLAN_FALLBACK.duration,
     },
-    benefits,
+    benefits: PLAN_FALLBACK.benefits,
   };
 });
 
@@ -175,10 +210,10 @@ export async function performSendMagicLink(data: { email: string }): Promise<Act
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email)) {
     return { ok: false, code: "INVALID_EMAIL", message: errorMessageFor("INVALID_EMAIL") };
   }
-  const result = await callApi(API_ENDPOINTS.sendLink, {
-    method: "POST",
-    body: JSON.stringify({ email: data.email }),
-  });
+  const result = await callWithFallback((g) => ({
+    path: g.sendLink,
+    init: { method: "POST", body: JSON.stringify({ email: data.email }) },
+  }));
   if (!result) {
     return { ok: false, code: "API_OFFLINE", message: errorMessageFor("API_OFFLINE") };
   }
@@ -212,10 +247,13 @@ export async function performVerifyMagicLink(data: {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email)) {
     return { ok: false, code: "INVALID_EMAIL", message: errorMessageFor("INVALID_EMAIL") };
   }
-  const result = await callApi(API_ENDPOINTS.verify, {
-    method: "POST",
-    body: JSON.stringify({ email: data.email, magicLink: data.magicLink }),
-  });
+  const result = await callWithFallback((g) => ({
+    path: g.verify,
+    init: {
+      method: "POST",
+      body: JSON.stringify({ email: data.email, [g.verifyLinkField]: data.magicLink }),
+    },
+  }));
   if (!result) {
     return { ok: false, code: "API_OFFLINE", message: errorMessageFor("API_OFFLINE") };
   }
@@ -233,7 +271,7 @@ export async function performVerifyMagicLink(data: {
     string,
     unknown
   >;
-  const userObj = (nested["user"] ?? {}) as Record<string, unknown>;
+  const userObj = (nested["user"] ?? payload["userProfile"] ?? {}) as Record<string, unknown>;
   const premiumObj = (nested["premium"] ?? nested) as Record<string, unknown>;
   const plan = (premiumObj["plan"] ?? payload["plan"] ?? nested["plan"] ?? {}) as
     Record<string, unknown> | string;
