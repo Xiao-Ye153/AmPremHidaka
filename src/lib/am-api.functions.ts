@@ -64,7 +64,12 @@ function readableError(payload: Record<string, unknown>, status: number): Action
   const message =
     pickString(payload, ["message", "msg", "detail", "description"]) ?? errorMessageFor(code);
   const generic = code === "UNKNOWN_ERROR" || code === "SERVER_ERROR";
-  const base = SENSITIVE.test(message) ? errorMessageFor(code) : message;
+  const base =
+    generic && status === 402
+      ? "Kuota layanan sedang habis. Coba lagi nanti atau hubungi pengelola."
+      : SENSITIVE.test(message)
+        ? errorMessageFor(code)
+        : message;
   return {
     ok: false,
     ...(generic ? {} : { code }),
@@ -134,13 +139,13 @@ async function callApi(
 
 /**
  * Gateway dianggap "tidak bisa dipakai" kalau tidak terhubung, HTTP 5xx,
- * ditolak/dibatasi (401/403/404/405/408/429), atau error 4xx tanpa pesan apa pun.
+ * ditolak/dibatasi (401/402/403/404/405/408/429), atau error 4xx tanpa pesan apa pun.
  * Error validasi biasa (400/422 dengan pesan) tidak memicu pindah gateway.
  */
 function isGatewayDown(result: ApiResponse | null): boolean {
   if (result === null) return true;
   if (result.status >= 500) return true;
-  if ([401, 403, 404, 405, 408, 429].includes(result.status)) return true;
+  if ([401, 402, 403, 404, 405, 408, 429].includes(result.status)) return true;
   return result.status >= 400 && Object.keys(result.payload).length === 0;
 }
 
