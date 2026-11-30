@@ -64,10 +64,12 @@ function readableError(payload: Record<string, unknown>, status: number): Action
   const message =
     pickString(payload, ["message", "msg", "detail", "description"]) ?? errorMessageFor(code);
   const generic = code === "UNKNOWN_ERROR" || code === "SERVER_ERROR";
+  const base = SENSITIVE.test(message) ? errorMessageFor(code) : message;
   return {
     ok: false,
     ...(generic ? {} : { code }),
-    message: SENSITIVE.test(message) ? errorMessageFor(code) : message,
+    // Untuk error generik, sertakan kode HTTP supaya gampang dilacak.
+    message: generic && status >= 400 ? `${base} (HTTP ${status})` : base,
   };
 }
 
@@ -117,6 +119,12 @@ async function callApi(
     } catch {
       payload = {};
     }
+    if (response.status >= 400) {
+      console.error(
+        `[api:${gateway.id}] HTTP ${response.status} dari ${path}:`,
+        JSON.stringify(payload).slice(0, 300),
+      );
+    }
     return { status: response.status, payload };
   } catch (error) {
     console.error(`[api:${gateway.id}] gagal terhubung ke ${gateway.baseUrl}${path}:`, error);
@@ -124,22 +132,32 @@ async function callApi(
   }
 }
 
-/** Gateway dianggap "mati" kalau tidak terhubung sama sekali atau HTTP 5xx. */
+/**
+ * Gateway dianggap "tidak bisa dipakai" kalau tidak terhubung, HTTP 5xx,
+ * ditolak/dibatasi (401/403/404/405/408/429), atau error 4xx tanpa pesan apa pun.
+ * Error validasi biasa (400/422 dengan pesan) tidak memicu pindah gateway.
+ */
 function isGatewayDown(result: ApiResponse | null): boolean {
-  return result === null || result.status >= 500;
+  if (result === null) return true;
+  if (result.status >= 500) return true;
+  if ([401, 403, 404, 405, 408, 429].includes(result.status)) return true;
+  return result.status >= 400 && Object.keys(result.payload).length === 0;
 }
 
-/** Coba tiap gateway berurutan sampai ada yang hidup. */
+/** Coba tiap gateway berurutan sampai ada yang bisa dipakai. */
 async function callWithFallback(
   pick: (gateway: Gateway) => { path: string; init?: RequestInit },
 ): Promise<ApiResponse | null> {
+  let last: ApiResponse | null = null;
   for (const gateway of GATEWAYS) {
     const { path, init } = pick(gateway);
     const result = await callApi(gateway, path, init);
     if (!isGatewayDown(result)) return result;
-    console.error(`[api:${gateway.id}] down, mencoba gateway berikutnya`);
+    if (result) last = result;
+    console.error(`[api:${gateway.id}] tidak bisa dipakai, mencoba gateway berikutnya`);
   }
-  return null;
+  // Semua gagal: kembalikan respons terakhir (kalau ada) supaya pesan errornya akurat.
+  return last;
 }
 
 async function checkGateway(gateway: Gateway, checkedAt: string): Promise<HealthResult> {
