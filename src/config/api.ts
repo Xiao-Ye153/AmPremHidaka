@@ -1,14 +1,34 @@
-export const API_BASE_URL =
-  import.meta.env["VITE_API_BASE_URL"] ?? "https://am-premiumms.ai.studio";
-
-export const API_ENDPOINTS = {
-  // Gateway baru tidak punya /api/health, jadi /api/stats dipakai sebagai cek status.
-  health: "/api/stats",
-  // Gateway baru tidak punya /api/info (null = dilewati, UI pakai fallback).
-  info: null as string | null,
-  sendLink: "/api/send-link",
-  verify: "/api/verify-link",
+export type Gateway = {
+  id: string;
+  baseUrl: string;
+  /** Endpoint cek status. null = gateway tidak punya, cukup cek bisa dijangkau atau tidak. */
+  health: string | null;
+  sendLink: string;
+  verify: string;
+  /** Nama field untuk magic link di body request verify. */
+  verifyLinkField: "magicLink" | "rawLink" | "link";
 };
+
+// Urutan = prioritas. Gateway pertama dicoba dulu; kalau tidak bisa dihubungi
+// (jaringan putus / HTTP 5xx), otomatis pindah ke gateway berikutnya.
+export const GATEWAYS: Gateway[] = [
+  {
+    id: "utama",
+    baseUrl: import.meta.env["VITE_API_BASE_URL"] || "https://am-premiumms.ai.studio",
+    health: "/api/stats",
+    sendLink: "/api/send-link",
+    verify: "/api/verify-link",
+    verifyLinkField: "magicLink",
+  },
+  {
+    id: "cadangan",
+    baseUrl: import.meta.env["VITE_API_BASE_URL_BACKUP"] || "https://am.rafaelxd.my.id",
+    health: null,
+    sendLink: "/api/send",
+    verify: "/api/verify",
+    verifyLinkField: "rawLink",
+  },
+];
 
 // Gateway baru tidak mengirim detail paket, jadi diisi manual (statis, bukan dari API).
 export const PLAN_FALLBACK = {
