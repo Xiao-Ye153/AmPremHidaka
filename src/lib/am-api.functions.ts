@@ -1,7 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { GATEWAYS, PLAN_FALLBACK, type Gateway } from "@/config/api";
+import {
+  API_ENDPOINTS,
+  GATEWAY_BASE_URL,
+  PLAN_FALLBACK,
+  QUERY_API_KEY,
+  QUERY_BASE_URL,
+  upstreamOrder,
+  type UpstreamKind,
+} from "@/config/api";
 
 export type HealthResult = {
   online: boolean;
@@ -11,8 +19,6 @@ export type HealthResult = {
   total?: number | undefined;
   today?: number | undefined;
   checkedAt: string;
-  httpStatus?: number | undefined;
-  reason?: string | undefined;
 };
 
 export type PlanInfo = {
@@ -64,17 +70,10 @@ function readableError(payload: Record<string, unknown>, status: number): Action
   const message =
     pickString(payload, ["message", "msg", "detail", "description"]) ?? errorMessageFor(code);
   const generic = code === "UNKNOWN_ERROR" || code === "SERVER_ERROR";
-  const base =
-    generic && status === 402
-      ? "Kuota layanan sedang habis. Coba lagi nanti atau hubungi pengelola."
-      : SENSITIVE.test(message)
-        ? errorMessageFor(code)
-        : message;
   return {
     ok: false,
     ...(generic ? {} : { code }),
-    // Untuk error generik, sertakan kode HTTP supaya gampang dilacak.
-    message: generic && status >= 400 ? `${base} (HTTP ${status})` : base,
+    message: SENSITIVE.test(message) ? errorMessageFor(code) : message,
   };
 }
 
@@ -98,132 +97,150 @@ export function errorMessageFor(code?: string): string {
   }
 }
 
-type ApiResponse = { status: number; payload: Record<string, unknown> };
+type RawResult = { status: number; payload: Record<string, unknown> } | null;
 
-async function callApi(
-  gateway: Gateway,
-  path: string,
-  init?: RequestInit,
-  timeoutMs = 30000,
-): Promise<ApiResponse | null> {
+async function readJson(response: Response): Promise<Record<string, unknown>> {
   try {
-    const response = await fetch(`${gateway.baseUrl}${path}`, {
+    const parsed = await response.json();
+    if (parsed && typeof parsed === "object") return parsed as Record<string, unknown>;
+  } catch {
+    // body bukan JSON (mis. halaman 404 HTML dari deployment yang sudah dihapus)
+  }
+  return {};
+}
+
+/** Upstream dianggap "mati" (dan layak dicoba fallback) kalau tidak terjangkau atau error server. */
+function isDown(result: RawResult): boolean {
+  if (result === null) return true;
+  if (result.status >= 500 || result.status === 404) return true;
+  return result.status >= 400 && Object.keys(result.payload).length === 0;
+}
+
+// --- Upstream "gateway": POST JSON ---------------------------------------
+async function callGateway(path: string, init?: RequestInit): Promise<RawResult> {
+  try {
+    const response = await fetch(`${GATEWAY_BASE_URL}${path}`, {
       ...init,
       headers: {
         "content-type": "application/json",
-        origin: gateway.baseUrl,
-        referer: `${gateway.baseUrl}/`,
+        origin: GATEWAY_BASE_URL,
+        referer: `${GATEWAY_BASE_URL}/`,
         ...(init?.headers ?? {}),
       },
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(30000),
     });
-    let payload: Record<string, unknown> = {};
-    try {
-      const parsed = await response.json();
-      if (parsed && typeof parsed === "object") payload = parsed as Record<string, unknown>;
-    } catch {
-      payload = {};
-    }
-    if (response.status >= 400) {
-      console.error(
-        `[api:${gateway.id}] HTTP ${response.status} dari ${path}:`,
-        JSON.stringify(payload).slice(0, 300),
-      );
-    }
-    return { status: response.status, payload };
-  } catch (error) {
-    console.error(`[api:${gateway.id}] gagal terhubung ke ${gateway.baseUrl}${path}:`, error);
+    return { status: response.status, payload: await readJson(response) };
+  } catch {
     return null;
   }
 }
 
-/**
- * Gateway dianggap "tidak bisa dipakai" kalau tidak terhubung, HTTP 5xx,
- * ditolak/dibatasi (401/402/403/404/405/408/429), atau error 4xx tanpa pesan apa pun.
- * Error validasi biasa (400/422 dengan pesan) tidak memicu pindah gateway.
- */
-function isGatewayDown(result: ApiResponse | null): boolean {
-  if (result === null) return true;
-  if (result.status >= 500) return true;
-  if ([401, 402, 403, 404, 405, 408, 429].includes(result.status)) return true;
-  return result.status >= 400 && Object.keys(result.payload).length === 0;
+// --- Upstream "query": GET ?action=...&apikey=... (format restapidhan) ----
+async function callQuery(params: Record<string, string>): Promise<RawResult> {
+  try {
+    const qs = new URLSearchParams({ ...params, apikey: QUERY_API_KEY });
+    const response = await fetch(`${QUERY_BASE_URL}?${qs.toString()}`, {
+      method: "GET",
+      headers: { "user-agent": "AmPremHidaka/2.0" },
+      signal: AbortSignal.timeout(30000),
+    });
+    return { status: response.status, payload: await readJson(response) };
+  } catch {
+    return null;
+  }
 }
 
-/** Coba tiap gateway berurutan sampai ada yang bisa dipakai. */
-async function callWithFallback(
-  pick: (gateway: Gateway) => { path: string; init?: RequestInit },
-): Promise<ApiResponse | null> {
-  let last: ApiResponse | null = null;
-  for (const gateway of GATEWAYS) {
-    const { path, init } = pick(gateway);
-    const result = await callApi(gateway, path, init);
-    if (!isGatewayDown(result)) return result;
-    if (result) last = result;
-    console.error(`[api:${gateway.id}] tidak bisa dipakai, mencoba gateway berikutnya`);
+/** Coba tiap upstream berurutan sampai ada yang hidup. */
+async function viaUpstreams(
+  runners: Record<UpstreamKind, () => Promise<RawResult>>,
+): Promise<RawResult> {
+  for (const kind of upstreamOrder()) {
+    const result = await runners[kind]();
+    if (!isDown(result)) return result;
   }
-  // Semua gagal: kembalikan respons terakhir (kalau ada) supaya pesan errornya akurat.
-  return last;
+  return null;
 }
 
-async function checkGateway(gateway: Gateway, checkedAt: string): Promise<HealthResult> {
-  const result = await callApi(gateway, gateway.health ?? "/", undefined, 10000);
-  if (!result) return { online: false, checkedAt, reason: "network" };
-  if (gateway.health === null) {
-    // Tidak ada endpoint status: yang penting server menjawab (bukan 5xx).
-    return result.status < 500
-      ? { online: true, httpStatus: result.status, checkedAt }
-      : { online: false, httpStatus: result.status, checkedAt, reason: "http" };
+/** Samakan bentuk respons upstream "query" ke bentuk gateway agar parser di bawah tetap satu. */
+function normalizePayload(payload: Record<string, unknown>): Record<string, unknown> {
+  const data = payload["data"];
+  if (data && typeof data === "object" && !Array.isArray(data)) {
+    const inner = (data as Record<string, unknown>)["result"];
+    if (inner && typeof inner === "object" && !Array.isArray(inner)) {
+      return { ...payload, data: { ...(data as Record<string, unknown>), ...(inner as object) } };
+    }
   }
-  if (result.status >= 400) {
-    return { online: false, httpStatus: result.status, checkedAt, reason: "http" };
+  return payload;
+}
+
+function toIsoIfEpoch(value: unknown): string | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const ms = value < 1e12 ? value * 1000 : value;
+    return new Date(ms).toISOString();
   }
-  const payload = result.payload;
-  const stats = (payload["data"] ?? payload["result"] ?? payload["stats"] ?? payload) as Record<
-    string,
-    unknown
-  >;
-  const pick = (k: string) => payload[k] ?? stats[k];
-  const total = pick("total");
-  const today = pick("today");
-  const explicitFail =
-    payload["status"] === false || payload["success"] === false || payload["status"] === "offline";
-  const gotJson = Object.keys(payload).length > 0;
-  return {
-    online: gotJson && !explicitFail,
-    httpStatus: result.status,
-    ...(gotJson ? {} : { reason: "empty" }),
-    version: typeof pick("version") === "string" ? (pick("version") as string) : undefined,
-    uptime: typeof pick("uptime") === "number" ? (pick("uptime") as number) : undefined,
-    ts: typeof pick("ts") === "string" ? (pick("ts") as string) : undefined,
-    total: total !== undefined && Number.isFinite(Number(total)) ? Number(total) : undefined,
-    today: today !== undefined && Number.isFinite(Number(today)) ? Number(today) : undefined,
-    checkedAt,
-  };
+  return undefined;
 }
 
 export const getHealth = createServerFn({ method: "GET" }).handler(
   async (): Promise<HealthResult> => {
     const checkedAt = new Date().toISOString();
-    let last: HealthResult = { online: false, checkedAt };
-    for (const gateway of GATEWAYS) {
-      const result = await checkGateway(gateway, checkedAt);
-      if (result.online) return result;
-      last = result;
+    for (const kind of upstreamOrder()) {
+      if (kind === "gateway") {
+        const result = await callGateway(API_ENDPOINTS.health);
+        if (isDown(result) || !result || result.status >= 400) continue;
+        const payload = result.payload;
+        const online =
+          payload["status"] === "online" ||
+          payload["status"] === true ||
+          payload["success"] === true ||
+          typeof payload["total"] !== "undefined";
+        if (!online) continue;
+        return {
+          online: true,
+          version: typeof payload["version"] === "string" ? payload["version"] : undefined,
+          uptime: typeof payload["uptime"] === "number" ? payload["uptime"] : undefined,
+          ts: typeof payload["ts"] === "string" ? payload["ts"] : undefined,
+          total: Number.isFinite(Number(payload["total"])) ? Number(payload["total"]) : undefined,
+          today: Number.isFinite(Number(payload["today"])) ? Number(payload["today"]) : undefined,
+          checkedAt,
+        };
+      } else {
+        // Upstream gaya query tidak punya endpoint stats: cukup pastikan servernya menjawab (<500).
+        const result = await callQuery({ action: "ping" });
+        if (!isDown(result)) return { online: true, checkedAt };
+      }
     }
-    return last;
+    return { online: false, checkedAt };
   },
 );
 
 export const getInfo = createServerFn({ method: "GET" }).handler(async (): Promise<InfoResult> => {
-  // Tidak ada gateway yang punya endpoint info: pakai data statis.
+  if (!API_ENDPOINTS.info) {
+    return {
+      ok: true,
+      plan: {
+        name: PLAN_FALLBACK.name,
+        type: PLAN_FALLBACK.type,
+        duration: PLAN_FALLBACK.duration,
+      },
+      benefits: PLAN_FALLBACK.benefits,
+    };
+  }
+  const result = await callGateway(API_ENDPOINTS.info);
+  if (!result || result.status >= 400) return { ok: false };
+  const payload = result.payload;
+  const plan = (payload["plan"] ?? {}) as Record<string, unknown>;
+  const benefits = Array.isArray(payload["benefits"])
+    ? (payload["benefits"] as unknown[]).filter((b): b is string => typeof b === "string")
+    : undefined;
   return {
     ok: true,
     plan: {
-      name: PLAN_FALLBACK.name,
-      type: PLAN_FALLBACK.type,
-      duration: PLAN_FALLBACK.duration,
+      name: typeof plan["name"] === "string" ? plan["name"] : undefined,
+      type: typeof plan["type"] === "string" ? plan["type"] : undefined,
+      duration: typeof plan["duration"] === "string" ? plan["duration"] : undefined,
     },
-    benefits: PLAN_FALLBACK.benefits,
+    benefits,
   };
 });
 
@@ -233,10 +250,14 @@ export async function performSendMagicLink(data: { email: string }): Promise<Act
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email)) {
     return { ok: false, code: "INVALID_EMAIL", message: errorMessageFor("INVALID_EMAIL") };
   }
-  const result = await callWithFallback((g) => ({
-    path: g.sendLink,
-    init: { method: "POST", body: JSON.stringify({ email: data.email }) },
-  }));
+  const result = await viaUpstreams({
+    gateway: () =>
+      callGateway(API_ENDPOINTS.sendLink, {
+        method: "POST",
+        body: JSON.stringify({ email: data.email }),
+      }),
+    query: () => callQuery({ action: "send", email: data.email }),
+  });
   if (!result) {
     return { ok: false, code: "API_OFFLINE", message: errorMessageFor("API_OFFLINE") };
   }
@@ -270,13 +291,14 @@ export async function performVerifyMagicLink(data: {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email)) {
     return { ok: false, code: "INVALID_EMAIL", message: errorMessageFor("INVALID_EMAIL") };
   }
-  const result = await callWithFallback((g) => ({
-    path: g.verify,
-    init: {
-      method: "POST",
-      body: JSON.stringify({ email: data.email, [g.verifyLinkField]: data.magicLink }),
-    },
-  }));
+  const result = await viaUpstreams({
+    gateway: () =>
+      callGateway(API_ENDPOINTS.verify, {
+        method: "POST",
+        body: JSON.stringify({ email: data.email, magicLink: data.magicLink }),
+      }),
+    query: () => callQuery({ action: "verif", email: data.email, url: data.magicLink }),
+  });
   if (!result) {
     return { ok: false, code: "API_OFFLINE", message: errorMessageFor("API_OFFLINE") };
   }
@@ -288,13 +310,13 @@ export async function performVerifyMagicLink(data: {
     return readableError(result.payload, result.status);
   }
 
-  const payload = result.payload;
+  const payload = normalizePayload(result.payload);
   // API asli membungkus data di payload.result: { user: {...}, premium: {...} }
   const nested = (payload["data"] ?? payload["userData"] ?? payload["result"] ?? {}) as Record<
     string,
     unknown
   >;
-  const userObj = (nested["user"] ?? payload["userProfile"] ?? {}) as Record<string, unknown>;
+  const userObj = (nested["user"] ?? {}) as Record<string, unknown>;
   const premiumObj = (nested["premium"] ?? nested) as Record<string, unknown>;
   const plan = (premiumObj["plan"] ?? payload["plan"] ?? nested["plan"] ?? {}) as
     Record<string, unknown> | string;
@@ -324,13 +346,19 @@ export async function performVerifyMagicLink(data: {
       pickString(planObject as Record<string, unknown>, ["duration"]) ??
       pickString({ ...premiumObj, ...nested, ...payload }, ["duration"]) ??
       PLAN_FALLBACK.duration,
-    validUntil: pickString({ ...premiumObj, ...nested, ...payload }, [
-      "validUntil",
-      "expiresAt",
-      "expiry",
-      "expireAt",
-      "until",
-    ]),
+    validUntil:
+      pickString({ ...premiumObj, ...nested, ...payload }, [
+        "validUntil",
+        "expiresAt",
+        "expiry",
+        "expireAt",
+        "until",
+      ]) ??
+      toIsoIfEpoch(
+        [premiumObj["expiry"], nested["expiry"], premiumObj["expiresAt"], nested["expiresAt"]].find(
+          (v) => typeof v === "number",
+        ),
+      ),
     benefits: benefits?.filter((b): b is string => typeof b === "string") ?? PLAN_FALLBACK.benefits,
   };
 
