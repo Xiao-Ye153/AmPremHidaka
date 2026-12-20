@@ -27,6 +27,8 @@ type PersistedState = {
   step: Step;
   email: string;
   magicLink: string;
+  requestId: string;
+  idToken: string;
   linkSentAt: number | null;
   sendResult: ActionResult | null;
   verifyResult: ActionResult | null;
@@ -163,6 +165,8 @@ export function ActivationFlow() {
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const [email, setEmail] = useState("");
   const [magicLink, setMagicLink] = useState("");
+  const [requestId, setRequestId] = useState("");
+  const [idToken, setIdToken] = useState("");
   const [sendResult, setSendResult] = useState<ActionResult | null>(null);
   const [verifyResult, setVerifyResult] = useState<ActionResult | null>(null);
   const [linkSentAt, setLinkSentAt] = useState<number | null>(null);
@@ -188,6 +192,8 @@ export function ActivationFlow() {
       if (persisted.step) setStep(persisted.step);
       if (persisted.email) setEmail(persisted.email);
       if (persisted.magicLink) setMagicLink(persisted.magicLink);
+      if (persisted.requestId) setRequestId(persisted.requestId);
+      if (persisted.idToken) setIdToken(persisted.idToken);
       if (persisted.linkSentAt) setLinkSentAt(persisted.linkSentAt);
       if (persisted.sendResult) setSendResult(persisted.sendResult);
       if (persisted.verifyResult) setVerifyResult(persisted.verifyResult);
@@ -208,14 +214,35 @@ export function ActivationFlow() {
       clearPersistedState();
       return;
     }
-    savePersistedState({ step, email, magicLink, linkSentAt, sendResult, verifyResult });
-  }, [hydrated, step, email, magicLink, linkSentAt, sendResult, verifyResult]);
+    savePersistedState({
+      step,
+      email,
+      magicLink,
+      requestId,
+      idToken,
+      linkSentAt,
+      sendResult,
+      verifyResult,
+    });
+  }, [
+    hydrated,
+    step,
+    email,
+    magicLink,
+    requestId,
+    idToken,
+    linkSentAt,
+    sendResult,
+    verifyResult,
+  ]);
 
   const sendMutation = useMutation({
     mutationFn: (value: string) => send({ data: { email: value } }),
     onSuccess: (result) => {
       setSendResult(result);
       if (result.ok) {
+        setRequestId(result.data?.requestId ?? "");
+        setIdToken(result.data?.idToken ?? "");
         setLinkSentAt(Date.now());
         setNowTick(Date.now());
         goToStep(3);
@@ -229,7 +256,15 @@ export function ActivationFlow() {
   });
 
   const verifyMutation = useMutation({
-    mutationFn: (values: { email: string; magicLink: string }) => verify({ data: values }),
+    mutationFn: (values: { email: string; magicLink: string }) =>
+      verify({
+        data: {
+          email: values.email,
+          magicLink: values.magicLink,
+          requestId,
+          idToken,
+        },
+      }),
     onSuccess: (result) => setVerifyResult(result),
     onError: () =>
       setVerifyResult({
@@ -241,6 +276,8 @@ export function ActivationFlow() {
   function restartFlow() {
     goToStep(1);
     setMagicLink("");
+    setRequestId("");
+    setIdToken("");
     setSendResult(null);
     setVerifyResult(null);
     setLinkSentAt(null);
@@ -262,6 +299,7 @@ export function ActivationFlow() {
   }
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+  const hasSession = requestId.trim() !== "" && idToken.trim() !== "";
 
   if (verifyResult?.ok) {
     return (
@@ -575,6 +613,13 @@ export function ActivationFlow() {
               <CountdownBanner secondsLeft={secondsLeft} linkExpired={linkExpired} />
             )}
 
+            {!hasSession && (
+              <Notice tone="warning">
+                Sesi pengiriman link belum ditemukan. Kirim ulang link di Step 2 terlebih dahulu
+                sebelum verifikasi.
+              </Notice>
+            )}
+
             <div className="space-y-2">
               <Label htmlFor="email-step5">Email</Label>
               <Input
@@ -613,7 +658,12 @@ export function ActivationFlow() {
             <div className="flex flex-wrap gap-2.5 pt-1">
               <Button
                 type="submit"
-                disabled={!emailValid || magicLink.trim().length < 10 || verifyMutation.isPending}
+                disabled={
+                  !emailValid ||
+                  !hasSession ||
+                  magicLink.trim().length < 10 ||
+                  verifyMutation.isPending
+                }
                 className="motion-press gap-2 px-5"
               >
                 {verifyMutation.isPending ? (
@@ -648,7 +698,8 @@ export function ActivationFlow() {
             {verifyResult &&
               !verifyResult.ok &&
               (verifyResult.code === "INVALID_OOB_CODE" ||
-                verifyResult.code === "EXPIRED_OOB_CODE") && (
+                verifyResult.code === "EXPIRED_OOB_CODE" ||
+                verifyResult.code === "MISSING_SESSION") && (
                 <Button
                   type="button"
                   variant="outline"
