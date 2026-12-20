@@ -1,7 +1,18 @@
+/**
+ * AM Premium Generator & Bulk (generator.email)
+ * Creator: IzzXd
+ * Base: https://am-premium-free-hanzpiw.vercel.app
+ * Saluran: https://whatsapp.com/channel/0029VbDyL6d9RZAh3JjEM325
+ * Note: pliss guys jangan di klaim 100% buatan lu, lu boleh kok modifikasi trs share lagi tapi tolong jangan ilangin header creator sama ch-nya
+ */
+
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { API_BASE_URL, API_ENDPOINTS, API_KEY, PLAN_FALLBACK } from "@/config/api";
+import { API_BASE_URL, API_ENDPOINTS, FIREBASE_API_KEY, PLAN_FALLBACK } from "@/config/api";
+
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 export type HealthResult = {
   online: boolean;
@@ -34,6 +45,8 @@ export type ActionResult = {
         email?: string | undefined;
         uid?: string | undefined;
         orderId?: string | undefined;
+        requestId?: string | undefined;
+        idToken?: string | undefined;
         plan?: string | undefined;
         duration?: string | undefined;
         validUntil?: string | undefined;
@@ -45,38 +58,18 @@ export type ActionResult = {
 
 const SENSITIVE = /token|secret|credential|password|cookie|refresh|idtoken|apikey/i;
 
+function randomHex(bytes: number): string {
+  const arr = new Uint8Array(bytes);
+  crypto.getRandomValues(arr);
+  return Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 function pickString(source: Record<string, unknown>, keys: string[]): string | undefined {
   for (const key of keys) {
     const value = source[key];
     if (typeof value === "string" && value.trim() !== "" && !SENSITIVE.test(key)) {
       return value;
     }
-  }
-  return undefined;
-}
-
-function extractMagicLink(payload: Record<string, unknown>, rawText?: string): string | undefined {
-  const nested =
-    payload["data"] && typeof payload["data"] === "object"
-      ? (payload["data"] as Record<string, unknown>)
-      : {};
-  const resultObj =
-    payload["result"] && typeof payload["result"] === "object"
-      ? (payload["result"] as Record<string, unknown>)
-      : {};
-
-  const direct = pickString({ ...resultObj, ...nested, ...payload }, [
-    "link",
-    "magicLink",
-    "magic_link",
-    "url",
-    "verifyLink",
-  ]);
-  if (direct && /^https?:\/\//i.test(direct)) return direct;
-
-  if (rawText) {
-    const match = rawText.match(/https?:\/\/[^\s"'<>]+/i);
-    if (match) return match[0];
   }
   return undefined;
 }
@@ -101,6 +94,8 @@ export function errorMessageFor(code?: string): string {
   switch (code) {
     case "INVALID_EMAIL":
       return "Format email tidak valid. Contoh yang benar: nama@gmail.com";
+    case "MISSING_SESSION":
+      return "Sesi verifikasi tidak ditemukan atau sudah kedaluwarsa. Silakan kirim ulang link.";
     case "INVALID_OOB_CODE":
       return "Link tidak valid atau sudah tidak dapat digunakan. Minta link baru melalui proses pengiriman email.";
     case "EXPIRED_OOB_CODE":
@@ -118,23 +113,21 @@ export function errorMessageFor(code?: string): string {
 }
 
 async function callApi(
-  path: string,
+  urlOrPath: string,
   init?: RequestInit,
+  timeoutMs = 60000,
 ): Promise<{ status: number; payload: Record<string, unknown>; rawText: string } | null> {
+  const url = /^https?:\/\//i.test(urlOrPath) ? urlOrPath : `${API_BASE_URL}${urlOrPath}`;
   try {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    const response = await fetch(url, {
       ...init,
       headers: {
         "content-type": "application/json",
-        "x-api-key": API_KEY,
-        accept: "*/*",
+        "user-agent": UA,
         origin: API_BASE_URL,
-        referer: `${API_BASE_URL}/`,
-        "user-agent":
-          "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Mobile Safari/537.36",
         ...(init?.headers ?? {}),
       },
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
     const rawText = await response.text().catch(() => "");
@@ -153,51 +146,81 @@ async function callApi(
   }
 }
 
+async function registerWebSession(): Promise<
+  { ok: true; idToken: string; uid: string } | { ok: false; error: ActionResult }
+> {
+  const rnd = randomHex(5);
+  const authEmail = `izzam_${rnd}@gmail.com`;
+  const password = `Izz_${randomHex(6)}!1`;
+  const username = `izz${rnd}`;
+  const name = `Izz ${rnd}`;
+
+  const fbRes = await callApi(
+    `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FIREBASE_API_KEY}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ email: authEmail, password, returnSecureToken: true }),
+    },
+    15000,
+  );
+  if (!fbRes) {
+    return {
+      ok: false,
+      error: { ok: false, code: "API_OFFLINE", message: "Gagal terhubung ke sesi autentikasi." },
+    };
+  }
+
+  const idToken =
+    typeof fbRes.payload["idToken"] === "string" ? fbRes.payload["idToken"] : undefined;
+  const uid =
+    typeof fbRes.payload["localId"] === "string" ? fbRes.payload["localId"] : undefined;
+  if (!idToken || !uid) {
+    return { ok: false, error: readableError(fbRes.payload, fbRes.status) };
+  }
+
+  const regRes = await callApi(
+    API_ENDPOINTS.register,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${idToken}` },
+      body: JSON.stringify({ uid, name, username, email: authEmail }),
+    },
+    15000,
+  );
+  if (!regRes) {
+    return {
+      ok: false,
+      error: { ok: false, code: "API_OFFLINE", message: errorMessageFor("API_OFFLINE") },
+    };
+  }
+  if (regRes.status >= 400 || regRes.payload["success"] === false) {
+    return { ok: false, error: readableError(regRes.payload, regRes.status) };
+  }
+
+  return { ok: true, idToken, uid };
+}
+
 export const getHealth = createServerFn({ method: "GET" }).handler(
   async (): Promise<HealthResult> => {
     const checkedAt = new Date().toISOString();
-    const result = await callApi(API_ENDPOINTS.health, { method: "GET" });
+    const result = await callApi(API_ENDPOINTS.health, { method: "GET" }, 10000);
     if (!result || result.status >= 500) return { online: false, checkedAt };
-    const payload = result.payload;
     return {
-      online: result.status < 500 && payload["status"] !== false && payload["success"] !== false,
-      version: typeof payload["version"] === "string" ? payload["version"] : undefined,
-      uptime: typeof payload["uptime"] === "number" ? payload["uptime"] : undefined,
-      ts: typeof payload["ts"] === "string" ? payload["ts"] : undefined,
-      total: Number.isFinite(Number(payload["total"])) ? Number(payload["total"]) : undefined,
-      today: Number.isFinite(Number(payload["today"])) ? Number(payload["today"]) : undefined,
+      online: result.status < 500,
       checkedAt,
     };
   },
 );
 
 export const getInfo = createServerFn({ method: "GET" }).handler(async (): Promise<InfoResult> => {
-  if (!API_ENDPOINTS.info) {
-    return {
-      ok: true,
-      plan: {
-        name: PLAN_FALLBACK.name,
-        type: PLAN_FALLBACK.type,
-        duration: PLAN_FALLBACK.duration,
-      },
-      benefits: PLAN_FALLBACK.benefits,
-    };
-  }
-  const result = await callApi(API_ENDPOINTS.info);
-  if (!result || result.status >= 400) return { ok: false };
-  const payload = result.payload;
-  const plan = (payload["plan"] ?? {}) as Record<string, unknown>;
-  const benefits = Array.isArray(payload["benefits"])
-    ? (payload["benefits"] as unknown[]).filter((b): b is string => typeof b === "string")
-    : undefined;
   return {
     ok: true,
     plan: {
-      name: typeof plan["name"] === "string" ? plan["name"] : undefined,
-      type: typeof plan["type"] === "string" ? plan["type"] : undefined,
-      duration: typeof plan["duration"] === "string" ? plan["duration"] : undefined,
+      name: PLAN_FALLBACK.name,
+      type: PLAN_FALLBACK.type,
+      duration: PLAN_FALLBACK.duration,
     },
-    benefits,
+    benefits: PLAN_FALLBACK.benefits,
   };
 });
 
@@ -207,11 +230,16 @@ export async function performSendMagicLink(data: { email: string }): Promise<Act
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
     return { ok: false, code: "INVALID_EMAIL", message: errorMessageFor("INVALID_EMAIL") };
   }
-  // DapjiSync endpoint /api/send memakai payload { gmail }
+
+  const session = await registerWebSession();
+  if (!session.ok) return session.error;
+
   const result = await callApi(API_ENDPOINTS.sendLink, {
     method: "POST",
-    body: JSON.stringify({ gmail: data.email }),
+    headers: { Authorization: `Bearer ${session.idToken}` },
+    body: JSON.stringify({ email: data.email, method: "email" }),
   });
+
   if (!result) {
     return { ok: false, code: "API_OFFLINE", message: errorMessageFor("API_OFFLINE") };
   }
@@ -223,17 +251,36 @@ export async function performSendMagicLink(data: { email: string }): Promise<Act
     return readableError(result.payload, result.status);
   }
 
-  const extractedLink = extractMagicLink(result.payload, result.rawText);
-  const msg =
-    pickString(result.payload, ["message", "msg"]) ??
-    "Link berhasil dikirim. Sekarang buka inbox email kamu.";
+  const nested =
+    result.payload["data"] && typeof result.payload["data"] === "object"
+      ? (result.payload["data"] as Record<string, unknown>)
+      : {};
+  const requestId =
+    typeof result.payload["requestId"] === "string"
+      ? result.payload["requestId"]
+      : typeof nested["requestId"] === "string"
+        ? nested["requestId"]
+        : undefined;
+
+  if (!requestId) {
+    return {
+      ok: false,
+      code: "ACTIVATION_FAILED",
+      message:
+        pickString(result.payload, ["message", "msg"]) ??
+        "Gagal mengirim verifikasi AM Premium.",
+    };
+  }
 
   return {
     ok: true,
-    message: msg,
+    message:
+      pickString(result.payload, ["message", "msg"]) ??
+      "Link berhasil dikirim. Sekarang buka inbox email kamu.",
     data: {
       email: data.email,
-      ...(extractedLink ? { magicLink: extractedLink } : {}),
+      requestId,
+      idToken: session.idToken,
     },
   };
 }
@@ -245,20 +292,34 @@ export const sendMagicLink = createServerFn({ method: "POST" })
 const verifySchema = z.object({
   email: z.string().trim().min(3).max(320),
   magicLink: z.string().trim().min(10).max(4000),
+  requestId: z.string().trim().min(1),
+  idToken: z.string().trim().min(1),
 });
 
 export async function performVerifyMagicLink(data: {
   email: string;
   magicLink: string;
+  requestId: string;
+  idToken: string;
 }): Promise<ActionResult> {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
     return { ok: false, code: "INVALID_EMAIL", message: errorMessageFor("INVALID_EMAIL") };
   }
-  // DapjiSync endpoint /api/verif memakai payload { gmail, link }
+  if (!data.requestId || !data.idToken) {
+    return { ok: false, code: "MISSING_SESSION", message: errorMessageFor("MISSING_SESSION") };
+  }
+
   const result = await callApi(API_ENDPOINTS.verify, {
     method: "POST",
-    body: JSON.stringify({ gmail: data.email, link: data.magicLink }),
+    headers: { Authorization: `Bearer ${data.idToken}` },
+    body: JSON.stringify({
+      email: data.email,
+      link: data.magicLink,
+      requestId: data.requestId,
+      method: "email",
+    }),
   });
+
   if (!result) {
     return { ok: false, code: "API_OFFLINE", message: errorMessageFor("API_OFFLINE") };
   }
@@ -285,12 +346,12 @@ export async function performVerifyMagicLink(data: {
     Array.isArray(value),
   ) as unknown[] | undefined;
 
-  // Mendukung format response DapjiSync (user.localId / localId / id) maupun uid standar
   const uid =
     pickString({ ...userObj, ...nested, ...payload }, ["uid", "localId", "local_id", "id"]) ??
     undefined;
   const orderId =
-    pickString({ ...premiumObj, ...nested, ...payload }, ["orderId", "order_id"]) ?? undefined;
+    pickString({ ...premiumObj, ...nested, ...payload }, ["orderId", "order_id"]) ??
+    data.requestId;
 
   const verifiedData = {
     email: pickString({ ...userObj, ...nested, ...payload }, ["email", "gmail"]) ?? data.email,
