@@ -92,7 +92,7 @@ export function Navbar() {
               referrerPolicy="no-referrer"
               className="h-7.5 w-7.5 rounded-xl border border-white/60 object-cover shadow-sm transition-transform duration-500 ease-[var(--ease-spring)] group-hover:scale-110 group-hover:-rotate-3"
             />
-            <span className="font-display text-sm font-semibold tracking-tight text-foreground">
+            <span className="font-display text-base font-semibold tracking-tight text-foreground">
               Alight Motion Creator
             </span>
           </Link>
@@ -100,7 +100,7 @@ export function Navbar() {
           {/* Zone 2: Navigasi dengan lens kaca yang meluncur */}
           <nav
             aria-label="Navigasi utama"
-            className="relative hidden items-center gap-0.5 xl:flex"
+            className="relative hidden items-center gap-0.5 lg:flex"
           >
             <span
               aria-hidden="true"
@@ -139,7 +139,7 @@ export function Navbar() {
 
             <button
               type="button"
-              className="motion-press btn-glass inline-flex h-10 w-10 items-center justify-center rounded-full border text-foreground xl:hidden"
+              className="motion-press btn-glass inline-flex h-10 w-10 items-center justify-center rounded-full border text-foreground lg:hidden"
               aria-label={open ? "Tutup menu navigasi" : "Buka menu navigasi"}
               aria-expanded={open}
               onClick={() => setOpen((value) => !value)}
@@ -165,11 +165,11 @@ export function Navbar() {
       {open && (
         <>
           <div
-            className="animate-fade-in fixed inset-0 z-30 bg-[oklch(0.2_0.06_268/0.25)] backdrop-blur-sm xl:hidden"
+            className="animate-fade-in fixed inset-0 z-30 bg-[oklch(0.2_0.06_268/0.25)] backdrop-blur-sm lg:hidden"
             onClick={() => setOpen(false)}
             aria-hidden="true"
           />
-          <div className="animate-menu-pop glass-strong absolute inset-x-3 top-[calc(100%+0.5rem)] z-40 origin-top rounded-3xl border p-2 sm:inset-x-5 xl:hidden">
+          <div className="animate-menu-pop glass-strong absolute inset-x-3 top-[calc(100%+0.5rem)] z-40 origin-top rounded-3xl border p-2 sm:inset-x-5 lg:hidden">
             <ul className="space-y-0.5">
               {navItems.map((item, idx) => {
                 const active = isActivePath(pathname, item.to);
