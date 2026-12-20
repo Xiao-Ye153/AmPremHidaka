@@ -18,12 +18,11 @@ import { BottomNav } from "@/components/site/BottomNav";
 import { HidakaAI } from "@/components/site/HidakaAI";
 import { Toaster } from "@/components/ui/sonner";
 import { siteConfig, absoluteUrl } from "@/config/site";
-import { themeInitScript } from "@/lib/theme";
 
 function NotFoundComponent() {
   return (
     <div className="bg-studio-grid flex min-h-[75vh] items-center justify-center px-4">
-      <div className="animate-fade-up max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-soft">
+      <div className="animate-fade-up max-w-md rounded-xl border border-border bg-card shadow-soft p-8 text-center shadow-soft">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-surface text-primary">
           <i className="fa-solid fa-compass text-lg" aria-hidden="true" />
         </div>
@@ -55,7 +54,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 
   return (
     <div className="bg-studio-grid flex min-h-[75vh] items-center justify-center px-4">
-      <div className="animate-fade-up max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-soft">
+      <div className="animate-fade-up max-w-md rounded-xl border border-border bg-card shadow-soft p-8 text-center shadow-soft">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-destructive/30 bg-destructive/10 text-destructive">
           <i className="fa-solid fa-triangle-exclamation text-lg" aria-hidden="true" />
         </div>
@@ -78,7 +77,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
           </button>
           <a
             href="/"
-            className="motion-press inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-surface"
+            className="motion-press btn-glass inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium text-foreground"
           >
             <i className="fa-solid fa-house text-xs" aria-hidden="true" />
             Beranda
@@ -127,7 +126,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:description", content: siteConfig.description },
       { name: "twitter:image", content: absoluteUrl(siteConfig.ogImage) },
       { name: "twitter:image:alt", content: siteConfig.title },
-      { name: "twitter:creator", content: siteConfig.telegramHandle },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -141,7 +139,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap",
       },
       {
         rel: "stylesheet",
@@ -149,7 +147,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
     ],
     scripts: [
-      { children: themeInitScript },
       {
         type: "application/ld+json",
         children: JSON.stringify({
@@ -171,10 +168,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
               url: absoluteUrl(siteConfig.logo),
             },
             sameAs: [
-              "https://github.com/Hidaka-pemboy",
-              "https://t.me/Hidaka4",
-              "https://tiktok.com/@hidaka_bocil_pokemon",
-              "https://whatsapp.com/channel/0029VbBhZWdGJP8HlbGaE63Q",
+              "https://github.com/Xiao-Ye153",
+              "https://instagram.com/hidaka401",
+              "https://tiktok.com/@alan.subagyo",
+              "https://wa.me/628138354970",
             ],
           },
         }),
@@ -218,7 +215,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="id" suppressHydrationWarning>
+    <html lang="id">
       <head>
         <HeadContent />
       </head>
