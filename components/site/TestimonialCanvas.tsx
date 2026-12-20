@@ -482,7 +482,7 @@ export function TestimonialCanvasStudio({
             onClick={() => setStrictCensor((v) => !v)}
             className={`motion-press inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
               strictCensor
-                ? "border-foreground bg-accent text-foreground"
+                ? "border-primary bg-primary/10 text-primary"
                 : "border-border bg-card text-muted-foreground hover:text-foreground"
             }`}
           >
