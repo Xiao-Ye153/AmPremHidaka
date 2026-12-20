@@ -241,7 +241,7 @@ function TestimoniPage() {
                       onClick={() => setBoardTheme(t)}
                       className={`rounded px-2 py-0.5 text-[11px] font-medium capitalize transition-colors ${
                         boardTheme === t
-                          ? "bg-signal text-foreground"
+                          ? "bg-primary text-primary-foreground"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -313,7 +313,7 @@ function TestimoniPage() {
                         onClick={() => setSelectedId(item.id)}
                         className={`block w-full rounded-2xl p-1.5 text-left transition-all ${
                           isSelected
-                            ? "ring-2 ring-foreground bg-accent shadow-lift"
+                            ? "ring-2 ring-primary bg-primary/10 shadow-lift"
                             : "hover:ring-1 hover:ring-primary/50"
                         }`}
                       >
