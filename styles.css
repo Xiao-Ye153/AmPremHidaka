@@ -220,7 +220,7 @@
   }
 
   ::selection {
-    background: oklch(0.52 0.225 264 / 0.22);
+    background: oklch(0.9 0.2 125 / 0.65);
   }
 
   :focus-visible {
@@ -252,8 +252,13 @@
   h3,
   h4 {
     font-family: var(--font-display);
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
     text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
   }
 }
 
@@ -445,18 +450,48 @@
   box-shadow: 0 0 0 3px oklch(0.9 0.2 125 / 0.7);
 }
 
-/* Lens yang meluncur di bawah menu aktif (navbar + dock) */
+/* Lens "cair": sisi depan melaju duluan, sisi belakang menyusul (efek melar) */
 .nav-lens {
   background-color: var(--signal);
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.5);
-  will-change: transform, width;
 }
 
 .nav-lens[data-animate="true"] {
+  will-change: left, right;
   transition:
-    transform 600ms var(--ease-spring),
-    width 600ms var(--ease-spring),
+    left 560ms var(--ease-out-expo),
+    right 560ms var(--ease-out-expo),
     opacity 250ms var(--ease-out-expo);
+}
+
+.nav-lens[data-animate="true"][data-dir="right"] {
+  transition:
+    right 380ms cubic-bezier(0.3, 1.35, 0.5, 1),
+    left 640ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 250ms var(--ease-out-expo);
+}
+
+.nav-lens[data-animate="true"][data-dir="left"] {
+  transition:
+    left 380ms cubic-bezier(0.3, 1.35, 0.5, 1),
+    right 640ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 250ms var(--ease-out-expo);
+}
+
+/* Bubble label di atas dock, ikut bergeser bersama lens */
+.dock-bubble {
+  opacity: 0;
+  transform: translate3d(-50%, 8px, 0) scale3d(0.88, 0.88, 1);
+  pointer-events: none;
+  transition:
+    left 520ms var(--ease-spring),
+    opacity 200ms var(--ease-out-expo),
+    transform 380ms var(--ease-spring);
+}
+
+.dock-bubble[data-show="true"] {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale3d(1, 1, 1);
 }
 
 /* Sorotan stabilo di judul */
