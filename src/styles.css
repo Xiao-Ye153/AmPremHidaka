@@ -5,8 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque", "Sora", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
+  --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Unbounded", "Hanken Grotesk", ui-sans-serif, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --radius-sm: calc(var(--radius) - 4px);
@@ -38,6 +38,8 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-signal: var(--signal);
+  --color-ink: var(--ink);
   --color-ring: var(--ring);
   --color-surface: var(--surface);
   --color-ring-offset-background: var(--background);
@@ -47,63 +49,88 @@
   --shadow-lift:
     0 6px 18px -4px oklch(0.18 0.02 260 / 0.07), 0 24px 48px -12px oklch(0.18 0.02 260 / 0.12);
 
-  --animate-fade-up: reveal-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-fade-in: reveal-fade 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-up: reveal-up 0.8s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  --animate-fade-in: reveal-fade 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 :root {
-  --radius: 0.875rem;
-  --background: oklch(0.985 0.003 85);
-  --foreground: oklch(0.17 0.018 260);
-  --surface: oklch(0.962 0.005 85);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.17 0.018 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.17 0.018 260);
-  --primary: oklch(0.5 0.21 262);
-  --primary-foreground: oklch(0.99 0.002 85);
-  --secondary: oklch(0.95 0.006 85);
-  --secondary-foreground: oklch(0.22 0.02 260);
-  --muted: oklch(0.95 0.006 85);
-  --muted-foreground: oklch(0.46 0.016 260);
-  --accent: oklch(0.94 0.022 262);
-  --accent-foreground: oklch(0.36 0.16 262);
+  --radius: 0.625rem;
+  --ink: oklch(0.17 0.015 255);
+  --signal: oklch(0.9 0.2 125);
+  --signal-foreground: oklch(0.17 0.015 255);
+  --background: oklch(0.95 0.005 250);
+  --foreground: oklch(0.17 0.015 255);
+  --surface: oklch(0.925 0.006 250);
+  --card: oklch(0.99 0.003 250);
+  --card-foreground: oklch(0.17 0.015 255);
+  --popover: oklch(0.99 0.003 250);
+  --popover-foreground: oklch(0.17 0.015 255);
+  --primary: oklch(0.2 0.02 255);
+  --primary-foreground: oklch(0.98 0.005 250);
+  --secondary: oklch(0.925 0.006 250);
+  --secondary-foreground: oklch(0.2 0.02 255);
+  --muted: oklch(0.925 0.006 250);
+  --muted-foreground: oklch(0.42 0.015 255);
+  --accent: oklch(0.94 0.07 125);
+  --accent-foreground: oklch(0.2 0.02 255);
   --destructive: oklch(0.55 0.21 25);
   --destructive-foreground: oklch(0.99 0.002 85);
   --success: oklch(0.55 0.15 155);
   --success-foreground: oklch(0.99 0.002 85);
   --warning: oklch(0.68 0.15 70);
   --warning-foreground: oklch(0.24 0.04 70);
-  --border: oklch(0.905 0.007 85);
-  --input: oklch(0.89 0.009 85);
-  --ring: oklch(0.5 0.21 262);
+  --border: oklch(0.2 0.02 255 / 0.14);
+  --input: oklch(0.2 0.02 255 / 0.24);
+  --ring: oklch(0.2 0.02 255);
+
+  /* Liquid Glass: dipakai hanya untuk elemen yang melayang di atas konten */
+  --glass-blur: 26px;
+  --glass-bg: oklch(0.99 0.004 250 / 0.42);
+  --glass-bg-strong: oklch(0.99 0.004 250 / 0.62);
+  --glass-tint-a: oklch(1 0 0 / 0.5);
+  --glass-tint-b: oklch(1 0 0 / 0.05);
+  --glass-border: oklch(1 0 0 / 0.7);
+  --glass-edge: oklch(1 0 0 / 0.9);
+  --glass-edge-low: oklch(0.2 0.02 255 / 0.1);
+  --glass-ring: oklch(0.2 0.02 255 / 0.1);
+  --glass-solid: oklch(0.985 0.004 250);
+  --glass-shadow:
+    inset 0 1px 0 0 var(--glass-edge), inset 0 -1px 0 0 var(--glass-edge-low),
+    0 0 0 1px var(--glass-ring), 0 14px 32px -12px oklch(0.2 0.03 255 / 0.28);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.42, 0.64, 1);
 }
 
 .dark {
-  --background: oklch(0.15 0.014 262);
-  --foreground: oklch(0.965 0.004 85);
-  --surface: oklch(0.19 0.016 262);
-  --card: oklch(0.185 0.016 262);
-  --card-foreground: oklch(0.965 0.004 85);
-  --popover: oklch(0.185 0.016 262);
-  --popover-foreground: oklch(0.965 0.004 85);
-  --primary: oklch(0.64 0.19 260);
-  --primary-foreground: oklch(0.13 0.015 262);
-  --secondary: oklch(0.23 0.018 262);
-  --secondary-foreground: oklch(0.95 0.004 85);
-  --muted: oklch(0.23 0.018 262);
-  --muted-foreground: oklch(0.68 0.014 260);
-  --accent: oklch(0.26 0.035 260);
-  --accent-foreground: oklch(0.9 0.04 256);
-  --destructive: oklch(0.64 0.19 25);
-  --destructive-foreground: oklch(0.14 0.015 262);
-  --success: oklch(0.66 0.15 155);
-  --success-foreground: oklch(0.14 0.015 262);
-  --warning: oklch(0.76 0.14 75);
-  --warning-foreground: oklch(0.18 0.03 75);
-  --border: oklch(1 0 0 / 11%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.64 0.19 260);
+  --ink: oklch(0.96 0.005 250);
+  --background: oklch(0.16 0.012 255);
+  --foreground: oklch(0.96 0.005 250);
+  --surface: oklch(0.21 0.014 255);
+  --card: oklch(0.21 0.014 255);
+  --card-foreground: oklch(0.96 0.005 250);
+  --popover: oklch(0.21 0.014 255);
+  --popover-foreground: oklch(0.96 0.005 250);
+  --primary: oklch(0.9 0.2 125);
+  --primary-foreground: oklch(0.17 0.015 255);
+  --secondary: oklch(0.26 0.014 255);
+  --secondary-foreground: oklch(0.96 0.005 250);
+  --muted: oklch(0.26 0.014 255);
+  --muted-foreground: oklch(0.72 0.012 255);
+  --accent: oklch(0.3 0.06 125);
+  --accent-foreground: oklch(0.96 0.005 250);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 18%);
+  --ring: oklch(0.9 0.2 125);
+  --glass-bg: oklch(0.3 0.015 255 / 0.4);
+  --glass-bg-strong: oklch(0.24 0.015 255 / 0.68);
+  --glass-tint-a: oklch(1 0 0 / 0.1);
+  --glass-tint-b: oklch(1 0 0 / 0.015);
+  --glass-border: oklch(1 0 0 / 0.14);
+  --glass-edge: oklch(1 0 0 / 0.24);
+  --glass-edge-low: oklch(0 0 0 / 0.4);
+  --glass-ring: oklch(0 0 0 / 0.35);
+  --glass-solid: oklch(0.22 0.014 255);
 }
 
 /* 60fps Hardware-Accelerated Keyframes (Compositor-Only: transform & opacity) */
@@ -130,7 +157,7 @@
 @keyframes page-enter {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0);
+    transform: translate3d(0, 10px, 0);
   }
   to {
     opacity: 1;
@@ -192,6 +219,20 @@
     border-color: var(--color-border);
   }
 
+  ::selection {
+    background: oklch(0.9 0.2 125 / 0.65);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 3px;
+  }
+
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: oklch(0.5 0.05 268 / 0.35) transparent;
+  }
+
   html {
     scroll-behavior: smooth;
     text-rendering: optimizeLegibility;
@@ -211,8 +252,13 @@
   h3,
   h4 {
     font-family: var(--font-display);
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
     text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
   }
 }
 
@@ -235,74 +281,58 @@
 
 /* Studio Architectural Grid & 60fps Motion Utilities */
 .bg-studio-grid {
-  background-size: 40px 40px;
-  background-image:
-    linear-gradient(to right, oklch(0.18 0.02 260 / 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(0.18 0.02 260 / 0.035) 1px, transparent 1px);
+  background-color: transparent;
 }
 
-.dark .bg-studio-grid {
-  background-image:
-    linear-gradient(to right, oklch(1 0 0 / 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(1 0 0 / 0.04) 1px, transparent 1px);
-}
-
-/* Scroll-Reveal 60fps States */
+/* Scroll-Reveal: geser pendek + fade, tanpa filter */
 .reveal-base {
-  will-change: transform, opacity;
   transition:
-    opacity 620ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 600ms var(--ease-out-expo),
+    transform 700ms var(--ease-out-expo);
 }
 
-.reveal-hidden-up {
+.reveal-hidden-up,
+.reveal-hidden-scale {
   opacity: 0;
-  transform: translate3d(0, 26px, 0) scale3d(0.985, 0.985, 1);
+  transform: translate3d(0, 14px, 0);
 }
 
 .reveal-hidden-left {
   opacity: 0;
-  transform: translate3d(-24px, 0, 0);
+  transform: translate3d(-14px, 0, 0);
 }
 
 .reveal-hidden-right {
   opacity: 0;
-  transform: translate3d(24px, 0, 0);
-}
-
-.reveal-hidden-scale {
-  opacity: 0;
-  transform: scale3d(0.95, 0.95, 1) translate3d(0, 12px, 0);
+  transform: translate3d(14px, 0, 0);
 }
 
 .reveal-visible {
   opacity: 1;
-  transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  transform: none;
 }
 
 .motion-surface {
-  will-change: transform, box-shadow;
   transition:
-    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 500ms var(--ease-out-expo),
+    border-color 300ms var(--ease-out-expo),
+    background-color 300ms var(--ease-out-expo),
+    box-shadow 500ms var(--ease-out-expo);
 }
 
 .motion-surface:hover {
-  transform: translate3d(0, -4px, 0);
-  box-shadow: var(--shadow-lift);
-  border-color: oklch(0.5 0.21 262 / 0.32);
+  transform: translate3d(0, -3px, 0);
+  border-color: oklch(0.2 0.02 255 / 0.4);
+  box-shadow: 0 16px 30px -16px oklch(0.2 0.03 255 / 0.35);
 }
 
 .motion-press {
-  will-change: transform;
   transition:
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 320ms var(--ease-spring),
+    background-color 220ms var(--ease-out-expo),
+    border-color 220ms var(--ease-out-expo),
+    box-shadow 320ms var(--ease-out-expo),
+    color 220ms var(--ease-out-expo);
 }
 
 .motion-press:hover:not(:disabled) {
@@ -310,19 +340,20 @@
 }
 
 .motion-press:active:not(:disabled) {
-  transform: translate3d(0, 0, 0) scale3d(0.96, 0.96, 1);
+  transform: translate3d(0, 0, 0) scale3d(0.95, 0.95, 1);
+  transition-duration: 120ms;
 }
 
 .animate-page-enter {
-  animation: page-enter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: page-enter 0.7s var(--ease-out-expo) backwards;
 }
 
 .animate-step-enter {
-  animation: step-forward 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: step-forward 0.5s var(--ease-out-expo) backwards;
 }
 
 .animate-step-back {
-  animation: step-backward 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: step-backward 0.5s var(--ease-out-expo) backwards;
 }
 
 .animate-packet {
@@ -351,30 +382,182 @@
   overflow: hidden;
 }
 
-.spotlight-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
+/* ============================================================
+   LIQUID GLASS: blur kuat, hanya untuk elemen yang melayang
+   (navbar, dock, dialog, drawer, toast, panel chat, label di atas gambar)
+   ============================================================ */
+.glass {
+  background-color: var(--glass-bg);
+  background-image: linear-gradient(135deg, var(--glass-tint-a), var(--glass-tint-b) 55%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.9);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.9);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-strong {
+  --glass-blur: 36px;
+  background-color: var(--glass-bg-strong);
+  background-image: linear-gradient(135deg, var(--glass-tint-a), var(--glass-tint-b) 60%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(2);
+  backdrop-filter: blur(var(--glass-blur)) saturate(2);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+/* Tombol utama: tinta pekat, hover berubah jadi lime (warna "playhead") */
+:is(a, button).bg-primary {
+  background-image: none;
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.14);
+  transition:
+    background-color 180ms var(--ease-out-expo),
+    color 180ms var(--ease-out-expo),
+    transform 320ms var(--ease-spring);
+}
+
+:is(a, button).bg-primary:hover:not(:disabled) {
+  background-color: var(--signal);
+  color: var(--signal-foreground);
+}
+
+/* Tombol sekunder: outline tinta */
+.btn-glass {
+  background-color: oklch(1 0 0 / 0.55);
+  border-color: var(--input);
+  transition:
+    border-color 180ms var(--ease-out-expo),
+    background-color 180ms var(--ease-out-expo),
+    transform 320ms var(--ease-spring);
+}
+
+.btn-glass:hover:not(:disabled) {
+  background-color: var(--card);
+  border-color: var(--foreground);
+}
+
+/* Field: solid, fokus bergaris tinta + cincin lime */
+.glass-input {
+  background-color: var(--card);
+  transition:
+    box-shadow 200ms var(--ease-out-expo),
+    border-color 200ms var(--ease-out-expo);
+}
+
+.glass-input:focus,
+.glass-input:focus-visible {
+  border-color: var(--foreground);
+  outline: none;
+  box-shadow: 0 0 0 3px oklch(0.9 0.2 125 / 0.7);
+}
+
+/* Lens "cair": sisi depan melaju duluan, sisi belakang menyusul (efek melar) */
+.nav-lens {
+  background-color: var(--signal);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.5);
+}
+
+.nav-lens[data-animate="true"] {
+  will-change: left, right;
+  transition:
+    left 560ms var(--ease-out-expo),
+    right 560ms var(--ease-out-expo),
+    opacity 250ms var(--ease-out-expo);
+}
+
+.nav-lens[data-animate="true"][data-dir="right"] {
+  transition:
+    right 380ms cubic-bezier(0.3, 1.35, 0.5, 1),
+    left 640ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 250ms var(--ease-out-expo);
+}
+
+.nav-lens[data-animate="true"][data-dir="left"] {
+  transition:
+    left 380ms cubic-bezier(0.3, 1.35, 0.5, 1),
+    right 640ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 250ms var(--ease-out-expo);
+}
+
+/* Bubble label di atas dock, ikut bergeser bersama lens */
+.dock-bubble {
   opacity: 0;
-  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
-  background: radial-gradient(
-    460px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
-    oklch(0.5 0.21 262 / 0.075),
-    transparent 60%
-  );
+  transform: translate3d(-50%, 8px, 0) scale3d(0.88, 0.88, 1);
+  pointer-events: none;
+  transition:
+    left 520ms var(--ease-spring),
+    opacity 200ms var(--ease-out-expo),
+    transform 380ms var(--ease-spring);
 }
 
-.dark .spotlight-card::before {
-  background: radial-gradient(
-    460px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
-    oklch(0.64 0.19 260 / 0.12),
-    transparent 60%
-  );
-}
-
-.spotlight-card:hover::before {
+.dock-bubble[data-show="true"] {
   opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale3d(1, 1, 1);
+}
+
+/* Sorotan stabilo di judul */
+.hl {
+  background-image: linear-gradient(transparent 60%, var(--signal) 60% 94%, transparent 94%);
+  padding-inline: 0.12em;
+  margin-inline: -0.12em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* Footer pekat: token warna dibalik secara lokal */
+.footer-ink {
+  --foreground: oklch(0.97 0.005 250);
+  --muted-foreground: oklch(0.76 0.01 255);
+  --border: oklch(1 0 0 / 0.14);
+  --primary: var(--signal);
+  background-color: oklch(0.17 0.015 255);
+  color: var(--foreground);
+}
+
+/* Menu HP: muncul dari pill */
+@keyframes menu-pop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale3d(0.97, 0.97, 1);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes menu-item {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-menu-pop {
+  animation: menu-pop 0.4s var(--ease-out-expo) backwards;
+}
+
+.animate-menu-item {
+  animation: menu-item 0.45s var(--ease-out-expo) backwards;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .glass-strong {
+    background-color: var(--glass-solid);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-strong {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--glass-solid);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
