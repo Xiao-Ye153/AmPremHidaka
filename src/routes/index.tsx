@@ -90,9 +90,9 @@ function Home() {
 
             <h1
               className="mt-4 font-display font-semibold tracking-tight text-foreground"
-              style={{ fontSize: "clamp(2.25rem, 4vw, 3.5rem)", lineHeight: 1.1 }}
+              style={{ fontSize: "clamp(1.9rem, 3.4vw, 3rem)", lineHeight: 1.15 }}
             >
-              Alight Motion Premium Creator
+              Alight Motion <span className="hl">Premium</span> Creator
             </h1>
 
             <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground">
@@ -127,15 +127,23 @@ function Home() {
           </div>
 
           <div className="animate-fade-up stagger-2 lg:col-span-5">
-            <div className="animate-float-subtle overflow-hidden rounded-2xl border border-border bg-card shadow-lift">
+            <div className="relative pt-9 pb-7">
+              <div aria-hidden="true" className="absolute top-0 left-6 h-2.5 w-2/5 rounded-sm bg-signal" />
+              <div aria-hidden="true" className="absolute top-4 left-14 h-2.5 w-1/2 rounded-sm bg-foreground/15" />
+              <div className="overflow-hidden rounded-xl border border-foreground bg-card shadow-[6px_6px_0_0_var(--ink)]">
               <img
                 src={siteConfig.thumbnail}
                 alt="Tampilan ilustrasi aplikasi Alight Motion dengan status premium aktif"
                 width={1280}
                 height={800}
                 referrerPolicy="no-referrer"
-                className="h-full w-full object-cover transition-transform duration-500 ease-out hover:scale-[1.03]"
+                className="h-full w-full object-cover"
               />
+              </div>
+              <div className="glass absolute bottom-2 left-4 flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold text-foreground">
+                <span aria-hidden="true" className="h-2 w-2 rotate-45 bg-signal ring-1 ring-foreground" />
+                Premium aktif
+              </div>
             </div>
           </div>
         </div>
