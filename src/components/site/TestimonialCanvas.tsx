@@ -482,7 +482,7 @@ export function TestimonialCanvasStudio({
             onClick={() => setStrictCensor((v) => !v)}
             className={`motion-press inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
               strictCensor
-                ? "border-primary bg-primary/10 text-primary"
+                ? "border-foreground bg-accent text-foreground"
                 : "border-border bg-card text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -505,7 +505,7 @@ export function TestimonialCanvasStudio({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-border bg-card p-2 shadow-lift sm:p-3">
+      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-soft p-2 shadow-lift sm:p-3">
         <canvas
           ref={canvasRef}
           aria-label={`Canvas bukti aktivasi Alight Motion Pro untuk ${record.maskedEmail}`}
