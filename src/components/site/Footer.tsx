@@ -17,8 +17,8 @@ const secondaryLinks = [
 
 export function Footer() {
   return (
-    <footer className="mt-20 border-t border-border bg-card">
-      <div className="container-page py-12 sm:py-16">
+    <footer className="mt-20 px-3 pb-3 sm:px-5 sm:pb-5">
+      <div className="footer-ink mx-auto max-w-[74rem] rounded-3xl px-5 py-10 sm:px-10 sm:py-14">
         <div className="grid gap-10 lg:grid-cols-[1.5fr_1fr_1fr]">
           <div className="max-w-md">
             <Link to="/" className="inline-flex items-center gap-2.5">
@@ -29,7 +29,7 @@ export function Footer() {
                 height={30}
                 loading="lazy"
                 referrerPolicy="no-referrer"
-                className="h-7.5 w-7.5 rounded-lg border border-border object-cover"
+                className="h-7.5 w-7.5 rounded-xl border border-white/60 object-cover shadow-sm"
               />
               <span className="font-display text-base font-semibold tracking-tight text-foreground">
                 Alight Motion Premium Creator
@@ -51,13 +51,13 @@ export function Footer() {
           </div>
 
           <nav aria-label="Navigasi layanan">
-            <p className="font-mono text-xs font-semibold text-foreground">ALUR &amp; PANDUAN</p>
+            <p className="text-sm font-semibold text-foreground">Alur &amp; panduan</p>
             <ul className="mt-3.5 space-y-2.5 text-sm">
               {primaryLinks.map((link) => (
                 <li key={link.to}>
                   <Link
                     to={link.to}
-                    className="inline-flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
+                    className="inline-flex items-center gap-2 text-muted-foreground transition-all duration-300 hover:translate-x-1 hover:text-foreground"
                   >
                     <span>{link.label}</span>
                   </Link>
@@ -67,15 +67,13 @@ export function Footer() {
           </nav>
 
           <nav aria-label="Informasi dan dukungan">
-            <p className="font-mono text-xs font-semibold text-foreground">
-              INFORMASI &amp; DUKUNGAN
-            </p>
+            <p className="text-sm font-semibold text-foreground">Informasi &amp; dukungan</p>
             <ul className="mt-3.5 space-y-2.5 text-sm">
               {secondaryLinks.map((link) => (
                 <li key={link.to}>
                   <Link
                     to={link.to}
-                    className="inline-flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
+                    className="inline-flex items-center gap-2 text-muted-foreground transition-all duration-300 hover:translate-x-1 hover:text-foreground"
                   >
                     <span>{link.label}</span>
                   </Link>
@@ -85,7 +83,7 @@ export function Footer() {
           </nav>
         </div>
 
-        <div className="mt-10 flex flex-col justify-between gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
+        <div className="mt-10 flex flex-col justify-between gap-3 border-t border-foreground/10 pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
           <p>
             Layanan komunitas independen oleh Hidaka. Tidak berafiliasi dengan Alight Creative Inc.
           </p>
