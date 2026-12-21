@@ -162,7 +162,7 @@ function PanduanPage() {
                 <SpotlightSurface className="p-6 sm:p-8" interactive={false}>
                   <div className="grid gap-6 lg:grid-cols-[8rem_1fr]">
                     <div className="flex items-center justify-between border-b border-border pb-3 lg:flex-col lg:items-start lg:justify-start lg:border-r lg:border-b-0 lg:pr-6 lg:pb-0">
-                      <span className="font-mono text-3xl font-semibold text-primary tabular-nums sm:text-4xl">
+                      <span className="hl font-display text-3xl font-semibold text-foreground tabular-nums sm:text-4xl">
                         {String(index + 1).padStart(2, "0")}
                       </span>
                       <span className="mt-0 inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground lg:mt-3">
