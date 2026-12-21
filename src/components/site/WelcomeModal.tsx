@@ -61,7 +61,7 @@ export function WelcomeModal() {
         if (!next) dismiss();
       }}
     >
-      <DialogContent className="max-w-md gap-0 overflow-hidden rounded-xl border border-border p-0">
+      <DialogContent className="max-w-md gap-0 overflow-hidden rounded-3xl border p-0">
         <div className="relative h-40 w-full bg-surface">
           <img
             src={siteConfig.thumbnail}
