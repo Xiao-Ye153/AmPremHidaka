@@ -46,7 +46,7 @@ export const Route = createFileRoute("/kontribusi")({
 function KontribusiPage() {
   return (
     <section className="container-page pt-10 pb-16 sm:pt-14">
-      <div className="animate-fade-up overflow-hidden rounded-xl border border-border bg-card shadow-soft">
+      <div className="animate-fade-up overflow-hidden rounded-xl border border-border bg-card shadow-soft shadow-soft">
         <div className="relative h-48 w-full overflow-hidden bg-surface sm:h-64">
           <img
             src="/banner.jpg"
