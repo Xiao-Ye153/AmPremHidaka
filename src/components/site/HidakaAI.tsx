@@ -134,13 +134,13 @@ export function HidakaAI() {
           aria-hidden="true"
         />
       )}
-      <div className="fixed right-4 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-end gap-3 lg:bottom-5">
+      <div className="fixed right-4 bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-end gap-3 lg:bottom-5">
         {isOpen && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="animate-step-enter flex h-[68vh] max-h-[540px] w-[92vw] max-w-sm flex-col overflow-hidden rounded-xl border border-border bg-card shadow-lift"
+            className="animate-menu-pop flex h-[68vh] max-h-[540px] w-[92vw] max-w-sm flex-col overflow-hidden glass-strong rounded-3xl border"
           >
-            <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-3">
+            <div className="flex items-center justify-between border-b border-foreground/10 bg-white/30 px-4 py-3">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card text-primary">
                   <i className="fa-solid fa-headset text-xs" aria-hidden="true" />
@@ -226,7 +226,7 @@ export function HidakaAI() {
 
             <form
               onSubmit={handleSubmit}
-              className="flex items-center gap-2 border-t border-border bg-card p-3"
+              className="flex items-center gap-2 border-t border-foreground/10 bg-white/30 p-3"
             >
               <input
                 type="text"
@@ -234,7 +234,7 @@ export function HidakaAI() {
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={isLoading ? "Memproses..." : "Tanyakan langkah aktivasi..."}
                 disabled={isLoading}
-                className="h-9 flex-1 rounded-lg border border-input bg-background px-3 text-sm placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-none"
+                className="glass-input h-10 flex-1 rounded-xl border border-input px-3.5 text-sm placeholder:text-muted-foreground"
               />
               <Button
                 type="submit"
@@ -253,7 +253,7 @@ export function HidakaAI() {
           type="button"
           onClick={() => setIsOpen((v) => !v)}
           aria-label={isOpen ? "Tutup asisten Hidaka AI" : "Buka asisten Hidaka AI"}
-          className="motion-press flex h-12 items-center gap-2.5 rounded-xl border border-primary/20 bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-lift hover:bg-primary/92"
+          className="motion-press flex h-12 items-center gap-2.5 rounded-full border border-white/30 bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary/92"
         >
           <i
             className={`fa-solid ${isOpen ? "fa-xmark" : "fa-headset"} text-sm`}
