@@ -318,16 +318,23 @@ export function ActivationFlow() {
       className={`space-y-6 transition-opacity duration-300 ${hydrated ? "opacity-100" : "opacity-0"}`}
     >
       {/* Smooth Animated Stepper Bar */}
-      <div className="rounded-2xl border border-border bg-card p-4 shadow-soft sm:p-5">
+      <div className="rounded-xl border border-border bg-card shadow-soft p-4 shadow-soft sm:p-5">
         <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
           <span className="font-medium text-foreground">Progres Aktivasi</span>
           <span className="font-mono tabular-nums">Step {step} dari 5</span>
         </div>
 
-        <div className="relative mb-4 h-1.5 w-full overflow-hidden rounded-full bg-surface">
-          <div
-            className="h-full w-full origin-left bg-primary transition-transform duration-500 ease-out"
-            style={{ transform: `scaleX(${stepProgress})` }}
+        <div className="relative mb-5 h-2 w-full">
+          <div className="absolute inset-0 overflow-hidden rounded-sm bg-surface">
+            <div
+              className="h-full w-full origin-left bg-foreground transition-transform duration-500 ease-out"
+              style={{ transform: `scaleX(${stepProgress})` }}
+            />
+          </div>
+          <span
+            aria-hidden="true"
+            className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-signal ring-1 ring-foreground transition-[left] duration-500 ease-out"
+            style={{ left: `${stepProgress * 100}%` }}
           />
         </div>
 
@@ -342,9 +349,9 @@ export function ActivationFlow() {
                   onClick={() => goToStep(value)}
                   className={`motion-press flex w-full flex-col items-start gap-1.5 rounded-xl border p-2.5 text-left sm:p-3 ${
                     active
-                      ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                      ? "border-foreground bg-signal text-foreground shadow-[3px_3px_0_0_var(--ink)]"
                       : completed
-                        ? "border-border bg-surface text-foreground hover:border-primary/40"
+                        ? "border-border bg-surface text-foreground hover:border-foreground/50"
                         : "border-border bg-card text-muted-foreground hover:bg-surface/60"
                   }`}
                   aria-current={active ? "step" : undefined}
@@ -354,7 +361,7 @@ export function ActivationFlow() {
                     <span
                       className={`font-mono text-xs font-semibold tabular-nums ${
                         active
-                          ? "text-primary-foreground"
+                          ? "text-foreground"
                           : completed
                             ? "text-success"
                             : "text-muted-foreground"
@@ -367,7 +374,7 @@ export function ActivationFlow() {
                         completed && !active
                           ? "fa-solid fa-check text-success"
                           : stepMeta[value].icon
-                      } text-xs ${active ? "text-primary-foreground" : "text-muted-foreground"}`}
+                      } text-xs ${active ? "text-foreground" : "text-muted-foreground"}`}
                       aria-hidden="true"
                     />
                   </div>
