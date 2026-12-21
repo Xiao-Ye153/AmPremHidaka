@@ -174,7 +174,7 @@ function TestimoniPage() {
 
       {/* Live Telemetry Bar */}
       <Reveal className="mt-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-card px-5 py-3.5 text-xs shadow-soft">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card shadow-soft px-5 py-3.5 text-xs shadow-soft">
           <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
             <span className="inline-flex items-center gap-2 font-medium text-foreground">
               <i className="fa-solid fa-satellite-dish text-success" aria-hidden="true" />
@@ -221,7 +221,7 @@ function TestimoniPage() {
       {/* Interactive Spatial Canvas Board Mode */}
       {viewMode === "board" && (
         <Reveal className="mt-6">
-          <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-lift">
+          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-soft shadow-lift">
             {/* Canvas Board Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface/70 px-4 py-3 text-xs">
               <div className="flex items-center gap-2 text-muted-foreground">
@@ -241,7 +241,7 @@ function TestimoniPage() {
                       onClick={() => setBoardTheme(t)}
                       className={`rounded px-2 py-0.5 text-[11px] font-medium capitalize transition-colors ${
                         boardTheme === t
-                          ? "bg-primary text-primary-foreground"
+                          ? "bg-signal text-foreground"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -313,7 +313,7 @@ function TestimoniPage() {
                         onClick={() => setSelectedId(item.id)}
                         className={`block w-full rounded-2xl p-1.5 text-left transition-all ${
                           isSelected
-                            ? "ring-2 ring-primary bg-primary/10 shadow-lift"
+                            ? "ring-2 ring-foreground bg-accent shadow-lift"
                             : "hover:ring-1 hover:ring-primary/50"
                         }`}
                       >
@@ -394,7 +394,7 @@ function TestimoniPage() {
                 email, UID, dan nomor Order GPA.
               </p>
 
-              <dl className="mt-6 space-y-3 rounded-2xl border border-border bg-card p-5 text-xs">
+              <dl className="mt-6 space-y-3 rounded-xl border border-border bg-card shadow-soft p-5 text-xs">
                 <div className="flex items-center justify-between">
                   <dt className="text-muted-foreground">ID Transmisi</dt>
                   <dd className="font-mono font-semibold text-foreground tabular-nums">
