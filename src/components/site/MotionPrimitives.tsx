@@ -111,7 +111,7 @@ export function SpotlightSurface({
     <Tag
       ref={ref}
       onMouseMove={handleMouseMove}
-      className={`spotlight-card rounded-2xl border border-border bg-card shadow-soft ${
+      className={`spotlight-card rounded-xl border border-border bg-card shadow-soft ${
         interactive ? "motion-surface" : ""
       } ${className}`}
       {...rest}
@@ -132,7 +132,8 @@ export function SectionIndex({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <span className="font-mono font-semibold text-primary tabular-nums">{index}</span>
+      <span aria-hidden="true" className="h-2 w-2 rotate-45 bg-signal ring-1 ring-foreground/70" />
+      <span className="font-mono font-semibold text-foreground tabular-nums">{`00:${index}`}</span>
       <span aria-hidden="true" className="text-border">
         ·
       </span>
@@ -187,7 +188,7 @@ export function SignalPipeline({
 }) {
   return (
     <div
-      className={`rounded-xl border border-border bg-surface/70 ${compact ? "p-4" : "p-5 sm:p-6"}`}
+      className={`rounded-xl border border-border bg-surface ${compact ? "p-4" : "p-5 sm:p-6"}`}
       aria-label="Alur pengiriman link aktivasi"
     >
       <div className="grid gap-3 sm:grid-cols-4">
@@ -197,7 +198,7 @@ export function SignalPipeline({
             className="relative flex items-center gap-3 sm:flex-col sm:items-start"
           >
             <div className="flex w-full items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-primary shadow-2xs transition-transform duration-300 hover:scale-105">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-primary shadow-2xs">
                 <i className={`${node.icon} text-sm`} aria-hidden="true" />
               </div>
               {idx < nodes.length - 1 && (
