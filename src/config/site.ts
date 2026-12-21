@@ -12,7 +12,7 @@ export const siteConfig = {
   instagramHandle: "@hidaka401",
   locale: "id_ID",
   language: "id",
-  themeColor: "#f9f8f5",
+  themeColor: "#f0f1f3",
   ogImage: "/images/og-image.jpg",
   logo: "/images/logo.png",
   thumbnail: "/images/thumbnail.png",
