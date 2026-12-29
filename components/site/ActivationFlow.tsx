@@ -871,7 +871,3 @@ function SuccessCard({
     </div>
   );
 }
-
-
-
-
