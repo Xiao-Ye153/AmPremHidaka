@@ -1,8 +1,14 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 
-import type { ViuApiResponse } from "@/lib/viu-types";
+import type { ViuApiResponse, ViuUserQuota } from "@/lib/viu-types";
 
 const DEFAULT_API_URL = "https://api.theresav.com/api/premium/viu";
+const DEFAULT_DAILY_LIMIT_PER_IP = 2;
+const USER_QUOTA_COOKIE_NAME = "amprem_viu_quota";
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const MAX_IP_BUCKETS = 500;
+
 const RATE_LIMIT_COOLDOWN_MS = 60 * 1000;
 const QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
 const MIN_RETRY_AFTER_MS = 5 * 1000;
@@ -12,9 +18,137 @@ const LIMIT_MESSAGE_REGEX =
   /\b(429|rate[\s_-]?limit|too many requests|limit|quota|kuota|habis|exceeded|exhausted)\b/i;
 const QUOTA_MESSAGE_REGEX = /\b(quota|kuota|habis|daily|harian|exhausted)\b/i;
 
-// Pointer rotasi & cooldown in-memory per instance runtime server.
+// Pointer rotasi, cooldown key, & kuota harian per IP in-memory per instance runtime server.
 let currentKeyIndex = 0;
 const keyCooldowns = new Map<string, number>();
+const userDailyBuckets = new Map<string, { dayKey: string; count: number }>();
+const inFlightByIp = new Map<string, number>();
+
+function getDailyLimitPerIp(): number {
+  const raw = process.env["VIU_DAILY_LIMIT_PER_IP"]?.trim();
+  if (!raw) return DEFAULT_DAILY_LIMIT_PER_IP;
+  const parsed = Number.parseInt(raw, 10);
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return DEFAULT_DAILY_LIMIT_PER_IP;
+}
+
+function getWibDayWindow(nowMs = Date.now()): {
+  dayKey: string;
+  resetAt: string;
+  maxAgeSeconds: number;
+} {
+  const wibDate = new Date(nowMs + WIB_OFFSET_MS);
+  const year = wibDate.getUTCFullYear();
+  const month = wibDate.getUTCMonth();
+  const day = wibDate.getUTCDate();
+  const dayKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const nextMidnightWibMs = Date.UTC(year, month, day + 1) - WIB_OFFSET_MS;
+  const maxAgeSeconds = Math.max(60, Math.ceil((nextMidnightWibMs - nowMs) / 1000));
+  return {
+    dayKey,
+    resetAt: new Date(nextMidnightWibMs).toISOString(),
+    maxAgeSeconds,
+  };
+}
+
+function getClientIp(request: Request): string {
+  const candidates = [
+    request.headers.get("x-vercel-forwarded-for"),
+    request.headers.get("cf-connecting-ip"),
+    request.headers.get("x-real-ip"),
+    request.headers.get("x-forwarded-for"),
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const first = raw.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return "unknown";
+}
+
+function getQuotaSigningSecret(keys: string[]): string {
+  const explicit = process.env["VIU_QUOTA_SECRET"]?.trim();
+  if (explicit) return explicit;
+  if (keys.length > 0) {
+    return createHmac("sha256", "amprem-viu-quota-v1").update(keys.join("|")).digest("hex");
+  }
+  return "amprem-viu-quota-default";
+}
+
+function parseCookieValue(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const eqIndex = part.indexOf("=");
+    if (eqIndex <= 0) continue;
+    const key = part.slice(0, eqIndex).trim();
+    if (key === name) {
+      return decodeURIComponent(part.slice(eqIndex + 1).trim());
+    }
+  }
+  return null;
+}
+
+function readSignedQuotaCount(request: Request, dayKey: string, secret: string): number {
+  const raw = parseCookieValue(request.headers.get("cookie"), USER_QUOTA_COOKIE_NAME);
+  if (!raw) return 0;
+  const parts = raw.split(".");
+  if (parts.length !== 3) return 0;
+  const [cookieDayKey, rawCount, sigHex] = parts;
+  if (!cookieDayKey || !rawCount || !sigHex || cookieDayKey !== dayKey) return 0;
+
+  const expectedHex = createHmac("sha256", secret)
+    .update(`${cookieDayKey}.${rawCount}`)
+    .digest("hex");
+  const actualBuf = Buffer.from(sigHex, "utf8");
+  const expectedBuf = Buffer.from(expectedHex, "utf8");
+  if (actualBuf.length !== expectedBuf.length || !timingSafeEqual(actualBuf, expectedBuf)) {
+    return 0;
+  }
+
+  const parsedCount = Number.parseInt(rawCount, 10);
+  return Number.isFinite(parsedCount) && parsedCount >= 0 ? parsedCount : 0;
+}
+
+function buildSignedQuotaCookie(
+  request: Request,
+  dayKey: string,
+  count: number,
+  maxAgeSeconds: number,
+  secret: string,
+): string {
+  const payload = `${dayKey}.${count}`;
+  const sigHex = createHmac("sha256", secret).update(payload).digest("hex");
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const isHttps = forwardedProto === "https" || request.url.startsWith("https://");
+  const secureFlag = isHttps ? "; Secure" : "";
+  return `${USER_QUOTA_COOKIE_NAME}=${encodeURIComponent(`${payload}.${sigHex}`)}; Path=/api/viu; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secureFlag}`;
+}
+
+function pruneOldIpBuckets(dayKey: string): void {
+  if (userDailyBuckets.size <= MAX_IP_BUCKETS) return;
+  for (const [ip, record] of userDailyBuckets.entries()) {
+    if (record.dayKey !== dayKey) {
+      userDailyBuckets.delete(ip);
+    }
+  }
+}
+
+function getIpUsedCount(ip: string, dayKey: string): number {
+  const record = userDailyBuckets.get(ip);
+  return record && record.dayKey === dayKey ? record.count : 0;
+}
+
+function makeUserQuota(used: number, limit: number, dayKey: string, resetAt: string): ViuUserQuota {
+  const safeUsed = Math.max(0, used);
+  return {
+    used: safeUsed,
+    limit,
+    remaining: Math.max(0, limit - safeUsed),
+    resetAt,
+    resetLabel: "00:00 WIB",
+    dayKey,
+  };
+}
 
 function getApiUrl(): string {
   const raw = process.env["THERESAV_API_URL"]?.trim();
@@ -179,31 +313,54 @@ function mapErrorMessage(status: number, body?: Partial<ViuApiResponse>): string
   return `Permintaan gagal dengan status HTTP ${status}.`;
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store, max-age=0",
-    },
-  });
+function jsonResponse(body: unknown, status = 200, setCookie?: string): Response {
+  const headers: Record<string, string> = {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store, max-age=0",
+  };
+  if (setCookie) {
+    headers["set-cookie"] = setCookie;
+  }
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
 export const Route = createFileRoute("/api/viu")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: async ({ request }) => {
         const apiUrl = getApiUrl();
         const keys = getApiKeys();
+        const limit = getDailyLimitPerIp();
+        const { dayKey, resetAt } = getWibDayWindow();
+        const ip = getClientIp(request);
+        const secret = getQuotaSigningSecret(keys);
+
+        pruneOldIpBuckets(dayKey);
+        const used = Math.max(
+          getIpUsedCount(ip, dayKey),
+          readSignedQuotaCount(request, dayKey, secret),
+        );
+
         return jsonResponse({
           configured: keys.length > 0,
           endpointHost: getEndpointHost(apiUrl),
           keyCount: keys.length,
+          userQuota: makeUserQuota(used, limit, dayKey, resetAt),
         });
       },
-      POST: async () => {
+      POST: async ({ request }) => {
         const keys = getApiKeys();
         const totalKeys = keys.length;
+        const limit = getDailyLimitPerIp();
+        const { dayKey, resetAt, maxAgeSeconds } = getWibDayWindow();
+        const ip = getClientIp(request);
+        const secret = getQuotaSigningSecret(keys);
+
+        pruneOldIpBuckets(dayKey);
+        const ipUsed = getIpUsedCount(ip, dayKey);
+        const cookieUsed = readSignedQuotaCount(request, dayKey, secret);
+        const currentUsed = Math.max(ipUsed, cookieUsed);
+        const inFlight = inFlightByIp.get(ip) ?? 0;
 
         if (totalKeys === 0) {
           return jsonResponse(
@@ -211,12 +368,56 @@ export const Route = createFileRoute("/api/viu")({
               ok: false,
               source: "server",
               totalKeys: 0,
+              userQuota: makeUserQuota(currentUsed, limit, dayKey, resetAt),
               error:
                 "API key belum diatur. Tambahkan THERESAV_API_KEYS (atau THERESAV_API_KEY) di Environment Variables Vercel.",
             },
             400,
           );
         }
+
+        if (currentUsed >= limit) {
+          const syncedCookie =
+            ipUsed > cookieUsed
+              ? buildSignedQuotaCookie(request, dayKey, currentUsed, maxAgeSeconds, secret)
+              : undefined;
+          return jsonResponse(
+            {
+              ok: false,
+              source: "server",
+              totalKeys,
+              userQuota: makeUserQuota(currentUsed, limit, dayKey, resetAt),
+              error: `Batas pengambilan akun Viu Prem kamu hari ini sudah tercapai (${limit}/${limit}). Coba lagi setelah reset pukul 00:00 WIB.`,
+            },
+            429,
+            syncedCookie,
+          );
+        }
+
+        if (currentUsed + inFlight >= limit) {
+          return jsonResponse(
+            {
+              ok: false,
+              source: "server",
+              totalKeys,
+              userQuota: makeUserQuota(currentUsed, limit, dayKey, resetAt),
+              error:
+                "Permintaan sebelumnya masih diproses. Tunggu sebentar sebelum mengambil akun lagi.",
+            },
+            429,
+          );
+        }
+
+        // Reservasi slot sementara agar klik ganda / request paralel tidak menembus batas 2x/hari.
+        inFlightByIp.set(ip, inFlight + 1);
+        const releaseReservation = () => {
+          const remainingInFlight = (inFlightByIp.get(ip) ?? 1) - 1;
+          if (remainingInFlight <= 0) {
+            inFlightByIp.delete(ip);
+          } else {
+            inFlightByIp.set(ip, remainingInFlight);
+          }
+        };
 
         const apiUrl = getApiUrl();
         const candidateIndices = getOrderedCandidateIndices(keys, Date.now());
@@ -226,162 +427,188 @@ export const Route = createFileRoute("/api/viu")({
         let lastLimitError = "";
         let lastKeyIndex = candidateIndices[0] ?? 0;
 
-        for (let attempt = 0; attempt < candidateIndices.length; attempt++) {
-          const keyIndex = candidateIndices[attempt]!;
-          const apiKey = keys[keyIndex]!;
-          lastKeyIndex = keyIndex;
+        try {
+          for (let attempt = 0; attempt < candidateIndices.length; attempt++) {
+            const keyIndex = candidateIndices[attempt]!;
+            const apiKey = keys[keyIndex]!;
+            lastKeyIndex = keyIndex;
 
-          try {
-            const upstream = await fetch(apiUrl, {
-              method: "GET",
-              headers: {
-                "x-api-key": apiKey,
-                Accept: "application/json",
-              },
-              signal: AbortSignal.timeout(15000),
-            });
-
-            const rawText = await upstream.text();
-            let parsed: ViuApiResponse | null = null;
-
-            if (rawText) {
-              try {
-                parsed = JSON.parse(rawText) as ViuApiResponse;
-              } catch {
-                parsed = null;
-              }
-            }
-
-            if (!upstream.ok) {
-              if (isRateLimitOrQuotaError(upstream.status, parsed)) {
-                const cooldownMs = parseCooldownMs(upstream.headers.get("retry-after"), parsed);
-                keyCooldowns.set(apiKey, Date.now() + cooldownMs);
-                currentKeyIndex = (keyIndex + 1) % totalKeys;
-                rotatedAttempts += 1;
-                lastLimitStatus =
-                  upstream.status >= 400 && upstream.status < 600 ? upstream.status : 429;
-                lastLimitData = parsed ?? undefined;
-                lastLimitError = mapErrorMessage(upstream.status, parsed ?? undefined);
-                continue;
-              }
-
-              currentKeyIndex = keyIndex;
-              return jsonResponse(
-                {
-                  ok: false,
-                  upstreamStatus: upstream.status,
-                  source: "server",
-                  keySlot: keyIndex + 1,
-                  totalKeys,
-                  rotatedAttempts,
-                  error: mapErrorMessage(upstream.status, parsed ?? undefined),
-                  ...(parsed ? { data: parsed } : {}),
+            try {
+              const upstream = await fetch(apiUrl, {
+                method: "GET",
+                headers: {
+                  "x-api-key": apiKey,
+                  Accept: "application/json",
                 },
-                upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502,
-              );
-            }
+                signal: AbortSignal.timeout(15000),
+              });
 
-            if (!parsed || typeof parsed !== "object") {
-              currentKeyIndex = keyIndex;
-              return jsonResponse(
-                {
-                  ok: false,
-                  upstreamStatus: upstream.status,
-                  source: "server",
-                  keySlot: keyIndex + 1,
-                  totalKeys,
-                  rotatedAttempts,
-                  error: "Respons dari API bukan format JSON yang valid.",
-                },
-                502,
-              );
-            }
+              const rawText = await upstream.text();
+              let parsed: ViuApiResponse | null = null;
 
-            if (parsed.status === false) {
-              if (isRateLimitOrQuotaError(upstream.status, parsed)) {
-                const cooldownMs = parseCooldownMs(upstream.headers.get("retry-after"), parsed);
-                keyCooldowns.set(apiKey, Date.now() + cooldownMs);
-                currentKeyIndex = (keyIndex + 1) % totalKeys;
-                rotatedAttempts += 1;
-                lastLimitStatus = 429;
-                lastLimitData = parsed;
-                lastLimitError = mapErrorMessage(upstream.status, parsed);
-                continue;
+              if (rawText) {
+                try {
+                  parsed = JSON.parse(rawText) as ViuApiResponse;
+                } catch {
+                  parsed = null;
+                }
               }
 
-              currentKeyIndex = keyIndex;
+              if (!upstream.ok) {
+                if (isRateLimitOrQuotaError(upstream.status, parsed)) {
+                  const cooldownMs = parseCooldownMs(upstream.headers.get("retry-after"), parsed);
+                  keyCooldowns.set(apiKey, Date.now() + cooldownMs);
+                  currentKeyIndex = (keyIndex + 1) % totalKeys;
+                  rotatedAttempts += 1;
+                  lastLimitStatus =
+                    upstream.status >= 400 && upstream.status < 600 ? upstream.status : 429;
+                  lastLimitData = parsed ?? undefined;
+                  lastLimitError = mapErrorMessage(upstream.status, parsed ?? undefined);
+                  continue;
+                }
+
+                currentKeyIndex = keyIndex;
+                return jsonResponse(
+                  {
+                    ok: false,
+                    upstreamStatus: upstream.status,
+                    source: "server",
+                    keySlot: keyIndex + 1,
+                    totalKeys,
+                    rotatedAttempts,
+                    userQuota: makeUserQuota(currentUsed, limit, dayKey, resetAt),
+                    error: mapErrorMessage(upstream.status, parsed ?? undefined),
+                    ...(parsed ? { data: parsed } : {}),
+                  },
+                  upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502,
+                );
+              }
+
+              if (!parsed || typeof parsed !== "object") {
+                currentKeyIndex = keyIndex;
+                return jsonResponse(
+                  {
+                    ok: false,
+                    upstreamStatus: upstream.status,
+                    source: "server",
+                    keySlot: keyIndex + 1,
+                    totalKeys,
+                    rotatedAttempts,
+                    userQuota: makeUserQuota(currentUsed, limit, dayKey, resetAt),
+                    error: "Respons dari API bukan format JSON yang valid.",
+                  },
+                  502,
+                );
+              }
+
+              if (parsed.status === false) {
+                if (isRateLimitOrQuotaError(upstream.status, parsed)) {
+                  const cooldownMs = parseCooldownMs(upstream.headers.get("retry-after"), parsed);
+                  keyCooldowns.set(apiKey, Date.now() + cooldownMs);
+                  currentKeyIndex = (keyIndex + 1) % totalKeys;
+                  rotatedAttempts += 1;
+                  lastLimitStatus = 429;
+                  lastLimitData = parsed;
+                  lastLimitError = mapErrorMessage(upstream.status, parsed);
+                  continue;
+                }
+
+                currentKeyIndex = keyIndex;
+                return jsonResponse(
+                  {
+                    ok: false,
+                    upstreamStatus: upstream.status,
+                    source: "server",
+                    keySlot: keyIndex + 1,
+                    totalKeys,
+                    rotatedAttempts,
+                    userQuota: makeUserQuota(currentUsed, limit, dayKey, resetAt),
+                    error: mapErrorMessage(upstream.status, parsed),
+                    data: parsed,
+                  },
+                  422,
+                );
+              }
+
+              // Jika kuota key ini baru saja habis tepat di respons sukses ini,
+              // majukan pointer ke key berikutnya untuk permintaan selanjutnya.
+              if (typeof parsed.usage?.remaining === "number" && parsed.usage.remaining <= 0) {
+                keyCooldowns.set(apiKey, Date.now() + QUOTA_COOLDOWN_MS);
+                currentKeyIndex = (keyIndex + 1) % totalKeys;
+              } else {
+                currentKeyIndex = keyIndex;
+              }
+
+              // Pengambilan berhasil: catat pemakaian harian untuk IP & cookie pengguna.
+              const latestIpUsed = getIpUsedCount(ip, dayKey);
+              const nextUsed = Math.max(latestIpUsed, cookieUsed) + 1;
+              userDailyBuckets.set(ip, { dayKey, count: nextUsed });
+              const quotaCookie = buildSignedQuotaCookie(
+                request,
+                dayKey,
+                nextUsed,
+                maxAgeSeconds,
+                secret,
+              );
+
               return jsonResponse(
                 {
-                  ok: false,
+                  ok: true,
                   upstreamStatus: upstream.status,
                   source: "server",
                   keySlot: keyIndex + 1,
                   totalKeys,
                   rotatedAttempts,
-                  error: mapErrorMessage(upstream.status, parsed),
+                  userQuota: makeUserQuota(nextUsed, limit, dayKey, resetAt),
                   data: parsed,
                 },
-                422,
+                200,
+                quotaCookie,
+              );
+            } catch (err) {
+              const isTimeout =
+                err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+
+              currentKeyIndex = keyIndex;
+              return jsonResponse(
+                {
+                  ok: false,
+                  source: "server",
+                  keySlot: keyIndex + 1,
+                  totalKeys,
+                  rotatedAttempts,
+                  userQuota: makeUserQuota(currentUsed, limit, dayKey, resetAt),
+                  error: isTimeout
+                    ? "Koneksi ke server API melebihi batas waktu (15 detik). Silakan coba lagi."
+                    : "Gagal terhubung ke server API. Periksa koneksi jaringan atau coba beberapa saat lagi.",
+                },
+                isTimeout ? 504 : 502,
               );
             }
+          }
 
-            // Jika kuota key ini baru saja habis tepat di respons sukses ini,
-            // majukan pointer ke key berikutnya untuk permintaan selanjutnya.
-            if (typeof parsed.usage?.remaining === "number" && parsed.usage.remaining <= 0) {
-              keyCooldowns.set(apiKey, Date.now() + QUOTA_COOLDOWN_MS);
-              currentKeyIndex = (keyIndex + 1) % totalKeys;
-            } else {
-              currentKeyIndex = keyIndex;
-            }
+          const allLimitedError =
+            totalKeys > 1
+              ? `Semua API key (${totalKeys} key) sedang mencapai batas/limit (429). Silakan coba lagi beberapa saat lagi.`
+              : lastLimitError || mapErrorMessage(429);
 
-            return jsonResponse({
-              ok: true,
-              upstreamStatus: upstream.status,
+          return jsonResponse(
+            {
+              ok: false,
+              upstreamStatus: lastLimitStatus,
               source: "server",
-              keySlot: keyIndex + 1,
+              keySlot: lastKeyIndex + 1,
               totalKeys,
               rotatedAttempts,
-              data: parsed,
-            });
-          } catch (err) {
-            const isTimeout =
-              err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
-
-            currentKeyIndex = keyIndex;
-            return jsonResponse(
-              {
-                ok: false,
-                source: "server",
-                keySlot: keyIndex + 1,
-                totalKeys,
-                rotatedAttempts,
-                error: isTimeout
-                  ? "Koneksi ke server API melebihi batas waktu (15 detik). Silakan coba lagi."
-                  : "Gagal terhubung ke server API. Periksa koneksi jaringan atau coba beberapa saat lagi.",
-              },
-              isTimeout ? 504 : 502,
-            );
-          }
+              userQuota: makeUserQuota(currentUsed, limit, dayKey, resetAt),
+              error: allLimitedError,
+              ...(lastLimitData ? { data: lastLimitData } : {}),
+            },
+            429,
+          );
+        } finally {
+          releaseReservation();
         }
-
-        const allLimitedError =
-          totalKeys > 1
-            ? `Semua API key (${totalKeys} key) sedang mencapai batas/limit (429). Silakan coba lagi beberapa saat lagi.`
-            : lastLimitError || mapErrorMessage(429);
-
-        return jsonResponse(
-          {
-            ok: false,
-            upstreamStatus: lastLimitStatus,
-            source: "server",
-            keySlot: lastKeyIndex + 1,
-            totalKeys,
-            rotatedAttempts,
-            error: allLimitedError,
-            ...(lastLimitData ? { data: lastLimitData } : {}),
-          },
-          429,
-        );
       },
     },
   },

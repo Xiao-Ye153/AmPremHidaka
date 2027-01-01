@@ -9,6 +9,7 @@ import type {
   ViuProxyConfigResponse,
   ViuProxyFetchResponse,
   ViuUsage,
+  ViuUserQuota,
 } from "@/lib/viu-types";
 
 const HISTORY_STORAGE_KEY = "amprem_viu_history_v1";
@@ -76,6 +77,7 @@ export function ViuPremWorkspace() {
   const [activeItem, setActiveItem] = useState<ViuHistoryItem | null>(null);
   const [history, setHistory] = useState<ViuHistoryItem[]>([]);
   const [lastUsage, setLastUsage] = useState<ViuUsage | null>(null);
+  const [userQuota, setUserQuota] = useState<ViuUserQuota | null>(null);
 
   const [showPassword, setShowPassword] = useState(false);
   const [formatPhone, setFormatPhone] = useState(false);
@@ -110,6 +112,9 @@ export function ViuPremWorkspace() {
         if (!cancelled) {
           setConfig(data);
           setConfigError(false);
+          if (data.userQuota) {
+            setUserQuota(data.userQuota);
+          }
         }
       })
       .catch(() => {
@@ -143,8 +148,10 @@ export function ViuPremWorkspace() {
     }
   }, []);
 
+  const isUserQuotaEmpty = userQuota !== null && userQuota.remaining <= 0;
+
   const handleFetchAccount = useCallback(async () => {
-    if (loading) return;
+    if (loading || isUserQuotaEmpty) return;
     setLoading(true);
     setErrorMsg(null);
     setShowPassword(false);
@@ -156,6 +163,10 @@ export function ViuPremWorkspace() {
       });
 
       const payload = (await res.json()) as ViuProxyFetchResponse;
+
+      if (payload.userQuota) {
+        setUserQuota(payload.userQuota);
+      }
 
       if (payload.data?.usage && typeof payload.data.usage.limit === "number") {
         setLastUsage(payload.data.usage);
@@ -193,7 +204,7 @@ export function ViuPremWorkspace() {
     } finally {
       setLoading(false);
     }
-  }, [history, loading, persistHistory]);
+  }, [history, isUserQuotaEmpty, loading, persistHistory]);
 
   const handleDeleteHistory = (id: string) => {
     const next = history.filter((item) => item.id !== id);
@@ -215,6 +226,11 @@ export function ViuPremWorkspace() {
     if (!lastUsage || lastUsage.limit <= 0) return 0;
     return Math.min(100, Math.max(0, (lastUsage.used / lastUsage.limit) * 100));
   }, [lastUsage]);
+
+  const userQuotaPercent = useMemo(() => {
+    if (!userQuota || userQuota.limit <= 0) return 0;
+    return Math.min(100, Math.max(0, (userQuota.used / userQuota.limit) * 100));
+  }, [userQuota]);
 
   const isQuotaEmpty = lastUsage !== null && lastUsage.remaining <= 0;
 
@@ -251,13 +267,20 @@ export function ViuPremWorkspace() {
                 type="button"
                 id="btn-viu-fetch"
                 onClick={handleFetchAccount}
-                disabled={loading}
+                disabled={loading || isUserQuotaEmpty}
                 className="viu-btn-gold inline-flex h-11 cursor-pointer items-center justify-center gap-2.5 rounded-xl px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {loading ? (
                   <>
                     <i className="fa-solid fa-circle-notch fa-spin text-xs" aria-hidden="true" />
                     <span>Mengambil tiket...</span>
+                  </>
+                ) : isUserQuotaEmpty && userQuota ? (
+                  <>
+                    <i className="fa-solid fa-lock text-xs" aria-hidden="true" />
+                    <span>
+                      Batas Tercapai ({userQuota.used}/{userQuota.limit})
+                    </span>
                   </>
                 ) : (
                   <>
@@ -299,13 +322,55 @@ export function ViuPremWorkspace() {
             </div>
           </div>
 
-          {/* Playback Scrubber Quota Bar */}
+          {/* Per-User Daily Quota Bar */}
+          {userQuota && (
+            <div className="mt-5 border-t border-border pt-4" id="viu-user-quota">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  <i className="fa-solid fa-user-shield text-[10px]" aria-hidden="true" />
+                  <span>JATAH KAMU HARI INI</span>
+                </span>
+                <span className="tabular-nums text-foreground">
+                  {userQuota.used}/{userQuota.limit} terpakai ·{" "}
+                  <strong className={isUserQuotaEmpty ? "text-destructive" : "text-foreground"}>
+                    sisa {userQuota.remaining}
+                  </strong>{" "}
+                  · reset {userQuota.resetLabel}
+                </span>
+              </div>
+
+              <div
+                className="relative mt-2.5 h-2 w-full rounded-full bg-surface ring-1 ring-border"
+                role="progressbar"
+                aria-valuenow={userQuota.used}
+                aria-valuemin={0}
+                aria-valuemax={userQuota.limit}
+                aria-label="Batas harian pengambilan akun Viu per pengguna"
+              >
+                <div
+                  className={`h-full rounded-full transition-[width] duration-500 ${
+                    isUserQuotaEmpty ? "bg-destructive" : "bg-success"
+                  }`}
+                  style={{ width: `${userQuotaPercent}%` }}
+                />
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-foreground transition-[left] duration-500 ${
+                    isUserQuotaEmpty ? "bg-destructive" : "bg-success"
+                  }`}
+                  style={{ left: `${userQuotaPercent}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Playback Scrubber Quota Bar (Upstream API) */}
           {lastUsage && (
             <div className="mt-5 border-t border-border pt-4" id="viu-quota-scrubber">
               <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
                 <span className="flex items-center gap-2 text-muted-foreground">
                   <i className="fa-solid fa-film text-[10px]" aria-hidden="true" />
-                  <span>KUOTA HARIAN</span>
+                  <span>KUOTA HARIAN API</span>
                 </span>
                 <span className="tabular-nums text-foreground">
                   {lastUsage.used}/{lastUsage.limit} terpakai ·{" "}
