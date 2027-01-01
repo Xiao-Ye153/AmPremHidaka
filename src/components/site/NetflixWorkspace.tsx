@@ -277,7 +277,28 @@ export function NetflixWorkspace() {
         cache: "no-store",
       });
 
-      const payload = (await res.json()) as NetflixProxyFetchResponse;
+      const rawText = await res.text();
+      let payload: NetflixProxyFetchResponse | null = null;
+      if (rawText) {
+        try {
+          const parsed = JSON.parse(rawText) as unknown;
+          if (parsed && typeof parsed === "object") {
+            payload = parsed as NetflixProxyFetchResponse;
+          }
+        } catch {
+          payload = null;
+        }
+      }
+
+      if (!payload) {
+        const message =
+          res.status === 504
+            ? "Server hosting kehabisan waktu (504 Gateway Timeout) saat menunggu respons API."
+            : `Respons dari /api/netflix bukan JSON yang valid (HTTP ${res.status}).`;
+        setErrorMsg(message);
+        toast.error(message);
+        return;
+      }
 
       if (payload.data?.usage && typeof payload.data.usage.limit === "number") {
         setLastUsage(payload.data.usage);
@@ -453,7 +474,7 @@ export function NetflixWorkspace() {
                 {loading ? (
                   <>
                     <i className="fa-solid fa-circle-notch fa-spin text-xs" aria-hidden="true" />
-                    <span>Menyiapkan link...</span>
+                    <span>Menyiapkan link... (±15–45 dtk)</span>
                   </>
                 ) : (
                   <>
