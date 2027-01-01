@@ -42,35 +42,8 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
-// true = web dimatikan sementara, false = web hidup lagi
-const MAINTENANCE = true;
-
-const MAINTENANCE_PAGE = `<!doctype html>
-<html lang="id">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sedang nonaktif</title>
-<style>
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0b10;color:#f4f4f5;font-family:system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
-p{color:#a1a1aa}
-</style>
-</head>
-<body><main><h1>Web sedang nonaktif</h1><p>Sementara tidak bisa digunakan. Cek lagi nanti.</p></main></body>
-</html>`;
-
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
-    if (MAINTENANCE) {
-      return new Response(MAINTENANCE_PAGE, {
-        status: 503,
-        headers: {
-          "content-type": "text/html; charset=utf-8",
-          "cache-control": "no-store",
-        },
-      });
-    }
-
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
