@@ -233,10 +233,10 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="bg-studio-grid flex min-h-screen flex-col">
+      <div className="bg-studio-grid flex min-h-screen w-full min-w-0 flex-col">
         <Navbar />
-        <main className="flex-1">
-          <div key={pathname} className="animate-page-enter">
+        <main className="w-full min-w-0 flex-1">
+          <div key={pathname} className="animate-page-enter min-w-0">
             <Outlet />
           </div>
         </main>
