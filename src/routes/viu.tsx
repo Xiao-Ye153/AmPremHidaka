@@ -24,12 +24,12 @@ const sideNotes = [
   {
     icon: "fa-solid fa-shield-halved",
     title: "API Key Terlindungi",
-    desc: "Permintaan diteruskan lewat route server /api/viu menggunakan env THERESAV_API_KEY, jadi tidak terbaca di DevTools.",
+    desc: "Permintaan diteruskan lewat route server /api/viu menggunakan env THERESAV_API_KEYS / THERESAV_API_KEY dengan rotasi otomatis saat limit (429), jadi tidak terbaca di DevTools.",
   },
   {
     icon: "fa-solid fa-gauge-high",
-    title: "Hemat Kuota Harian",
-    desc: "Tidak ada auto-fetch saat halaman dibuka. Kuota hanya terpakai saat kamu menekan tombol Ambil Akun Viu.",
+    title: "Batas 2 Akun / Hari",
+    desc: "Setiap pengguna/IP dibatasi maksimal 2 pengambilan akun Viu Premium per hari (reset 00:00 WIB). Kuota hanya berkurang saat pengambilan berhasil.",
   },
   {
     icon: "fa-solid fa-box-archive",

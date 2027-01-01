@@ -3,25 +3,16 @@ import { toast } from "sonner";
 
 import { SpotlightSurface } from "@/components/site/MotionPrimitives";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import type {
   ViuApiResponse,
   ViuHistoryItem,
   ViuProxyConfigResponse,
   ViuProxyFetchResponse,
   ViuUsage,
+  ViuUserQuota,
 } from "@/lib/viu-types";
 
 const HISTORY_STORAGE_KEY = "amprem_viu_history_v1";
-const CUSTOM_KEY_STORAGE_KEY = "amprem_viu_custom_key_v1";
 const MAX_HISTORY_ITEMS = 25;
 
 function formatPhoneDisplay(raw: string, spaced: boolean): string {
@@ -72,7 +63,7 @@ function generateId(): string {
 const cinemaSteps = [
   { icon: "fa-solid fa-play", title: "Ambil Tiket", subtitle: "Klik tombol sekali" },
   { icon: "fa-solid fa-shield-halved", title: "Proxy Aman", subtitle: "Route /api/viu" },
-  { icon: "fa-solid fa-film", title: "Server API", subtitle: "Validasi x-api-key" },
+  { icon: "fa-solid fa-film", title: "Server API", subtitle: "Rotasi x-api-key" },
   { icon: "fa-solid fa-ticket", title: "Akun Siap", subtitle: "Salin & login Viu" },
 ];
 
@@ -80,16 +71,13 @@ export function ViuPremWorkspace() {
   const [config, setConfig] = useState<ViuProxyConfigResponse | null>(null);
   const [configError, setConfigError] = useState(false);
 
-  const [customKey, setCustomKey] = useState("");
-  const [draftKey, setDraftKey] = useState("");
-  const [settingsOpen, setSettingsOpen] = useState(false);
-
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [activeItem, setActiveItem] = useState<ViuHistoryItem | null>(null);
   const [history, setHistory] = useState<ViuHistoryItem[]>([]);
   const [lastUsage, setLastUsage] = useState<ViuUsage | null>(null);
+  const [userQuota, setUserQuota] = useState<ViuUserQuota | null>(null);
 
   const [showPassword, setShowPassword] = useState(false);
   const [formatPhone, setFormatPhone] = useState(false);
@@ -113,10 +101,6 @@ export function ViuPremWorkspace() {
             }
           }
         }
-        const savedCustomKey = sessionStorage.getItem(CUSTOM_KEY_STORAGE_KEY);
-        if (savedCustomKey) {
-          setCustomKey(savedCustomKey);
-        }
       } catch {
         // Ignore storage errors
       }
@@ -128,6 +112,9 @@ export function ViuPremWorkspace() {
         if (!cancelled) {
           setConfig(data);
           setConfigError(false);
+          if (data.userQuota) {
+            setUserQuota(data.userQuota);
+          }
         }
       })
       .catch(() => {
@@ -161,25 +148,25 @@ export function ViuPremWorkspace() {
     }
   }, []);
 
+  const isUserQuotaEmpty = userQuota !== null && userQuota.remaining <= 0;
+
   const handleFetchAccount = useCallback(async () => {
-    if (loading) return;
+    if (loading || isUserQuotaEmpty) return;
     setLoading(true);
     setErrorMsg(null);
     setShowPassword(false);
 
     try {
-      const headers: HeadersInit = {};
-      if (customKey.trim()) {
-        headers["x-custom-api-key"] = customKey.trim();
-      }
-
       const res = await fetch("/api/viu", {
         method: "POST",
-        headers,
         cache: "no-store",
       });
 
       const payload = (await res.json()) as ViuProxyFetchResponse;
+
+      if (payload.userQuota) {
+        setUserQuota(payload.userQuota);
+      }
 
       if (payload.data?.usage && typeof payload.data.usage.limit === "number") {
         setLastUsage(payload.data.usage);
@@ -195,13 +182,21 @@ export function ViuPremWorkspace() {
       const item: ViuHistoryItem = {
         id: generateId(),
         fetchedAt: new Date().toISOString(),
-        source: payload.source ?? (customKey.trim() ? "custom" : "server"),
+        source: "server",
+        ...(payload.keySlot ? { keySlot: payload.keySlot } : {}),
+        ...(payload.totalKeys ? { totalKeys: payload.totalKeys } : {}),
         data: payload.data,
       };
 
       setActiveItem(item);
       persistHistory([item, ...history].slice(0, MAX_HISTORY_ITEMS));
-      toast.success("Tiket akun Viu Premium siap digunakan");
+
+      if (payload.rotatedAttempts && payload.rotatedAttempts > 0 && payload.keySlot) {
+        const totalLabel = payload.totalKeys ? `/${payload.totalKeys}` : "";
+        toast.success(`Tiket Viu siap (rotasi otomatis ke key #${payload.keySlot}${totalLabel})`);
+      } else {
+        toast.success("Tiket akun Viu Premium siap digunakan");
+      }
     } catch {
       const message = "Tidak dapat terhubung ke endpoint /api/viu.";
       setErrorMsg(message);
@@ -209,24 +204,7 @@ export function ViuPremWorkspace() {
     } finally {
       setLoading(false);
     }
-  }, [customKey, history, loading, persistHistory]);
-
-  const handleSaveCustomKey = () => {
-    const trimmed = draftKey.trim();
-    setCustomKey(trimmed);
-    try {
-      if (trimmed) {
-        sessionStorage.setItem(CUSTOM_KEY_STORAGE_KEY, trimmed);
-        toast.success("API key kustom aktif untuk tab ini");
-      } else {
-        sessionStorage.removeItem(CUSTOM_KEY_STORAGE_KEY);
-        toast.success("Kembali menggunakan API key server");
-      }
-    } catch {
-      // Ignore storage errors
-    }
-    setSettingsOpen(false);
-  };
+  }, [history, isUserQuotaEmpty, loading, persistHistory]);
 
   const handleDeleteHistory = (id: string) => {
     const next = history.filter((item) => item.id !== id);
@@ -249,25 +227,28 @@ export function ViuPremWorkspace() {
     return Math.min(100, Math.max(0, (lastUsage.used / lastUsage.limit) * 100));
   }, [lastUsage]);
 
+  const userQuotaPercent = useMemo(() => {
+    if (!userQuota || userQuota.limit <= 0) return 0;
+    return Math.min(100, Math.max(0, (userQuota.used / userQuota.limit) * 100));
+  }, [userQuota]);
+
   const isQuotaEmpty = lastUsage !== null && lastUsage.remaining <= 0;
 
-  const statusLabel = customKey.trim()
-    ? "Key kustom aktif"
-    : config?.configured
-      ? "Key server siap"
-      : configError
-        ? "Gagal cek status"
-        : config && !config.configured
-          ? "Key belum diset"
-          : "Memeriksa status...";
-
-  const statusTone = customKey.trim()
-    ? "bg-[var(--viu-gold)]"
-    : config?.configured
-      ? "bg-success"
+  const statusLabel = config?.configured
+    ? config.keyCount > 1
+      ? `Key server siap (${config.keyCount} rotasi)`
+      : "Key server siap"
+    : configError
+      ? "Gagal cek status"
       : config && !config.configured
-        ? "bg-destructive"
-        : "bg-muted-foreground/50";
+        ? "Key belum diset"
+        : "Memeriksa status...";
+
+  const statusTone = config?.configured
+    ? "bg-success"
+    : config && !config.configured
+      ? "bg-destructive"
+      : "bg-muted-foreground/50";
 
   const activeResult = activeItem?.data?.result;
   const rawPhone = activeResult?.phoneNumber ? String(activeResult.phoneNumber) : "";
@@ -286,13 +267,20 @@ export function ViuPremWorkspace() {
                 type="button"
                 id="btn-viu-fetch"
                 onClick={handleFetchAccount}
-                disabled={loading}
+                disabled={loading || isUserQuotaEmpty}
                 className="viu-btn-gold inline-flex h-11 cursor-pointer items-center justify-center gap-2.5 rounded-xl px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {loading ? (
                   <>
                     <i className="fa-solid fa-circle-notch fa-spin text-xs" aria-hidden="true" />
                     <span>Mengambil tiket...</span>
+                  </>
+                ) : isUserQuotaEmpty && userQuota ? (
+                  <>
+                    <i className="fa-solid fa-lock text-xs" aria-hidden="true" />
+                    <span>
+                      Batas Tercapai ({userQuota.used}/{userQuota.limit})
+                    </span>
                   </>
                 ) : (
                   <>
@@ -331,31 +319,58 @@ export function ViuPremWorkspace() {
                 <span className={`h-2 w-2 rounded-full ${statusTone}`} aria-hidden="true" />
                 <span>{statusLabel}</span>
               </span>
-              <Button
-                type="button"
-                id="btn-viu-settings"
-                variant="outline"
-                size="icon"
-                className="h-9 w-9 rounded-lg"
-                onClick={() => {
-                  setDraftKey(customKey);
-                  setSettingsOpen(true);
-                }}
-                aria-label="Pengaturan API key Viu"
-                title="Pengaturan API key"
-              >
-                <i className="fa-solid fa-sliders text-xs" aria-hidden="true" />
-              </Button>
             </div>
           </div>
 
-          {/* Playback Scrubber Quota Bar */}
+          {/* Per-User Daily Quota Bar */}
+          {userQuota && (
+            <div className="mt-5 border-t border-border pt-4" id="viu-user-quota">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  <i className="fa-solid fa-user-shield text-[10px]" aria-hidden="true" />
+                  <span>JATAH KAMU HARI INI</span>
+                </span>
+                <span className="tabular-nums text-foreground">
+                  {userQuota.used}/{userQuota.limit} terpakai ·{" "}
+                  <strong className={isUserQuotaEmpty ? "text-destructive" : "text-foreground"}>
+                    sisa {userQuota.remaining}
+                  </strong>{" "}
+                  · reset {userQuota.resetLabel}
+                </span>
+              </div>
+
+              <div
+                className="relative mt-2.5 h-2 w-full rounded-full bg-surface ring-1 ring-border"
+                role="progressbar"
+                aria-valuenow={userQuota.used}
+                aria-valuemin={0}
+                aria-valuemax={userQuota.limit}
+                aria-label="Batas harian pengambilan akun Viu per pengguna"
+              >
+                <div
+                  className={`h-full rounded-full transition-[width] duration-500 ${
+                    isUserQuotaEmpty ? "bg-destructive" : "bg-success"
+                  }`}
+                  style={{ width: `${userQuotaPercent}%` }}
+                />
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-foreground transition-[left] duration-500 ${
+                    isUserQuotaEmpty ? "bg-destructive" : "bg-success"
+                  }`}
+                  style={{ left: `${userQuotaPercent}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Playback Scrubber Quota Bar (Upstream API) */}
           {lastUsage && (
             <div className="mt-5 border-t border-border pt-4" id="viu-quota-scrubber">
               <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
                 <span className="flex items-center gap-2 text-muted-foreground">
                   <i className="fa-solid fa-film text-[10px]" aria-hidden="true" />
-                  <span>KUOTA HARIAN</span>
+                  <span>KUOTA HARIAN API</span>
                 </span>
                 <span className="tabular-nums text-foreground">
                   {lastUsage.used}/{lastUsage.limit} terpakai ·{" "}
@@ -767,73 +782,6 @@ export function ViuPremWorkspace() {
           </ul>
         </SpotlightSurface>
       )}
-
-      {/* Settings Dialog */}
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="font-display text-lg">Pengaturan API Key Viu</DialogTitle>
-            <DialogDescription>
-              Key server disimpan di environment variable Vercel sehingga tidak terekspos di browser
-              pengunjung.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-1">
-            <div className="flex items-center justify-between rounded-xl border border-border bg-card px-3.5 py-3 text-xs">
-              <span className="font-mono font-semibold text-foreground">THERESAV_API_KEY</span>
-              <span
-                className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold ${
-                  config?.configured
-                    ? "bg-success/15 text-success"
-                    : "bg-surface text-muted-foreground"
-                }`}
-              >
-                {config?.configured ? "Terpasang" : "Belum diset"}
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              <label
-                htmlFor="input-viu-custom-key"
-                className="block text-xs font-semibold text-foreground"
-              >
-                API Key Kustom (Opsional)
-              </label>
-              <Input
-                id="input-viu-custom-key"
-                type="password"
-                value={draftKey}
-                onChange={(e) => setDraftKey(e.target.value)}
-                placeholder="Kosongkan untuk memakai key server"
-                className="glass-input font-mono text-xs"
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
-                Jika diisi, key ini hanya tersimpan sementara di{" "}
-                <code className="rounded bg-surface px-1 py-0.5 font-mono text-foreground">
-                  sessionStorage
-                </code>{" "}
-                tab browser ini dan diteruskan lewat server proxy{" "}
-                <code className="rounded bg-surface px-1 py-0.5 font-mono text-foreground">
-                  /api/viu
-                </code>
-                .
-              </p>
-            </div>
-          </div>
-
-          <DialogFooter className="gap-2 sm:gap-2">
-            <Button type="button" variant="outline" onClick={() => setDraftKey("")}>
-              Pakai Key Server
-            </Button>
-            <Button type="button" onClick={handleSaveCustomKey}>
-              Simpan
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
