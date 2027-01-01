@@ -42,8 +42,8 @@ function NetflixPage() {
   return (
     <>
       <section className="container-page pt-10 pb-8 sm:pt-14">
-        <div className="animate-fade-up flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
-          <div>
+        <div className="animate-fade-up flex min-w-0 flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
+          <div className="min-w-0">
             {/* Netflix Screening Marker (parallels AM keyframe & Viu Reel markers) */}
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span
@@ -74,18 +74,18 @@ function NetflixPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl border border-foreground bg-[var(--nf-ink)] px-3.5 py-2 font-mono text-xs text-white shadow-[3px_3px_0_0_var(--nf-red)]">
-            <span className="h-2 w-2 rounded-full bg-[var(--nf-red)]" aria-hidden="true" />
-            <span>NOW STREAMING · NETFLIX</span>
+          <div className="flex max-w-full min-w-0 items-center gap-2 rounded-xl border border-foreground bg-[var(--nf-ink)] px-3.5 py-2 font-mono text-xs text-white shadow-[3px_3px_0_0_var(--nf-red)]">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--nf-red)]" aria-hidden="true" />
+            <span className="truncate">NOW STREAMING · NETFLIX</span>
           </div>
         </div>
 
-        <div className="mt-8 grid items-start gap-8 lg:grid-cols-12">
-          <div className="animate-fade-up stagger-1 lg:col-span-8">
+        <div className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+          <div className="animate-fade-up stagger-1 min-w-0 lg:col-span-8">
             <NetflixWorkspace />
           </div>
 
-          <aside className="animate-fade-up stagger-2 space-y-4 lg:col-span-4">
+          <aside className="animate-fade-up stagger-2 min-w-0 space-y-4 lg:col-span-4">
             {/* Compact Matte Obsidian Screening Pass */}
             <div className="nf-stage-card overflow-hidden rounded-xl border border-foreground shadow-[4px_4px_0_0_var(--ink)]">
               <div className="p-5">
