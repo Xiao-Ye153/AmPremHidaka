@@ -111,12 +111,12 @@ export function SpotlightSurface({
     <Tag
       ref={ref}
       onMouseMove={handleMouseMove}
-      className={`spotlight-card rounded-xl border border-border bg-card shadow-soft ${
+      className={`spotlight-card w-full min-w-0 rounded-xl border border-border bg-card shadow-soft ${
         interactive ? "motion-surface" : ""
       } ${className}`}
       {...rest}
     >
-      <div className="relative z-10 h-full">{children}</div>
+      <div className="relative z-10 h-full min-w-0">{children}</div>
     </Tag>
   );
 }
