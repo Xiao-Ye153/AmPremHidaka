@@ -18,6 +18,7 @@ const primaryItems = [
 
 const menuItems = [
   { to: "/viu", label: "Viu Premium", icon: "fa-solid fa-clapperboard" },
+  { to: "/netflix", label: "Netflix Premium", icon: "fa-solid fa-tv" },
   { to: "/panduan", label: "Panduan Lengkap", icon: "fa-solid fa-book-open" },
   { to: "/troubleshooting", label: "Troubleshooting", icon: "fa-solid fa-screwdriver-wrench" },
   { to: "/faq", label: "Pertanyaan Umum (FAQ)", icon: "fa-solid fa-circle-question" },
@@ -147,7 +148,9 @@ export function BottomNav() {
             aria-hidden="true"
             data-show={showBubble}
             className="dock-bubble glass-strong absolute bottom-[calc(100%+0.5rem)] rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap text-foreground"
-            style={{ left: `calc(0.375rem + ${Math.max(slot, 0) + 0.5} * (100% - 0.75rem) / ${SLOTS})` }}
+            style={{
+              left: `calc(0.375rem + ${Math.max(slot, 0) + 0.5} * (100% - 0.75rem) / ${SLOTS})`,
+            }}
           >
             {slotLabels[Math.max(slot, 0)]}
           </span>

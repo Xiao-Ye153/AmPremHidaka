@@ -5,6 +5,7 @@ const navItems = [
   { to: "/", label: "Beranda" },
   { to: "/aktivasi", label: "Aktivasi" },
   { to: "/viu", label: "Viu Prem" },
+  { to: "/netflix", label: "Netflix" },
   { to: "/testimoni", label: "Testimoni" },
   { to: "/panduan", label: "Panduan" },
   { to: "/troubleshooting", label: "Bantuan" },

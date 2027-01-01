@@ -657,6 +657,77 @@
   box-shadow: 3px 3px 0 0 oklch(0 0 0 / 0.6);
 }
 
+/* ============================================================
+   NETFLIX SCREENING ACCENTS (scoped untuk halaman /netflix)
+   ============================================================ */
+:root {
+  --nf-red: oklch(0.55 0.235 27);
+  --nf-red-hover: oklch(0.49 0.225 27);
+  --nf-red-soft: oklch(0.55 0.235 27 / 0.12);
+  --nf-ink: oklch(0.14 0.012 20);
+}
+
+.hl-nf {
+  background-image: linear-gradient(transparent 58%, oklch(0.55 0.235 27 / 0.38) 58% 94%, transparent 94%);
+  padding-inline: 0.12em;
+  margin-inline: -0.12em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.nf-ribbon-bar {
+  height: 12px;
+  background-color: var(--nf-ink);
+  background-image: repeating-linear-gradient(
+    90deg,
+    oklch(0.55 0.235 27) 0 18px,
+    oklch(0.32 0.12 25) 18px 26px,
+    oklch(0.14 0.012 20) 26px 34px,
+    oklch(0.62 0.21 25) 34px 40px,
+    oklch(0.14 0.012 20) 40px 52px
+  );
+}
+
+.nf-stage-card {
+  background-color: var(--nf-ink);
+  color: oklch(0.96 0.005 250);
+  background-image:
+    linear-gradient(90deg, oklch(0.55 0.235 27 / 0.18) 0, transparent 28%),
+    radial-gradient(ellipse 60% 55% at 92% 10%, oklch(0.55 0.235 27 / 0.22), transparent 65%),
+    repeating-linear-gradient(
+      90deg,
+      oklch(1 0 0 / 0.025) 0 1px,
+      transparent 1px 18px
+    );
+}
+
+.nf-btn-red {
+  background-color: var(--nf-red);
+  color: oklch(0.99 0 0);
+  border: 1px solid var(--nf-ink);
+  box-shadow: 3px 3px 0 0 var(--nf-ink);
+  transition:
+    transform 180ms var(--ease-spring),
+    box-shadow 180ms var(--ease-out-expo),
+    background-color 180ms var(--ease-out-expo);
+}
+
+.nf-btn-red:hover:not(:disabled) {
+  background-color: var(--nf-red-hover);
+  transform: translate3d(-1px, -1px, 0);
+  box-shadow: 4px 4px 0 0 var(--nf-ink);
+}
+
+.nf-btn-red:active:not(:disabled) {
+  transform: translate3d(2px, 2px, 0);
+  box-shadow: 1px 1px 0 0 var(--nf-ink);
+}
+
+.dark .nf-btn-red {
+  border-color: oklch(0.92 0.01 250 / 0.22);
+  box-shadow: 3px 3px 0 0 oklch(0 0 0 / 0.6);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

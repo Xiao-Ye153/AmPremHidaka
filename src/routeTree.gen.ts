@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AktivasiRouteImport } from './routes/aktivasi'
 import { Route as FaqRouteImport } from './routes/faq'
 import { Route as KontribusiRouteImport } from './routes/kontribusi'
+import { Route as NetflixRouteImport } from './routes/netflix'
 import { Route as PanduanRouteImport } from './routes/panduan'
 import { Route as SistemRouteImport } from './routes/sistem'
 import { Route as StatusRouteImport } from './routes/status'
@@ -20,6 +21,7 @@ import { Route as TestimoniRouteImport } from './routes/testimoni'
 import { Route as TroubleshootingRouteImport } from './routes/troubleshooting'
 import { Route as ViuRouteImport } from './routes/viu'
 import { Route as ApiHidakaAiRouteImport } from './routes/api/hidaka-ai'
+import { Route as ApiNetflixRouteImport } from './routes/api/netflix'
 import { Route as ApiViuRouteImport } from './routes/api/viu'
 
 const IndexRoute = IndexRouteImport.update({
@@ -40,6 +42,11 @@ const FaqRoute = FaqRouteImport.update({
 const KontribusiRoute = KontribusiRouteImport.update({
   id: '/kontribusi',
   path: '/kontribusi',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NetflixRoute = NetflixRouteImport.update({
+  id: '/netflix',
+  path: '/netflix',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PanduanRoute = PanduanRouteImport.update({
@@ -77,6 +84,11 @@ const ApiHidakaAiRoute = ApiHidakaAiRouteImport.update({
   path: '/api/hidaka-ai',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiNetflixRoute = ApiNetflixRouteImport.update({
+  id: '/api/netflix',
+  path: '/api/netflix',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiViuRoute = ApiViuRouteImport.update({
   id: '/api/viu',
   path: '/api/viu',
@@ -88,6 +100,7 @@ export interface FileRoutesByFullPath {
   '/aktivasi': typeof AktivasiRoute
   '/faq': typeof FaqRoute
   '/kontribusi': typeof KontribusiRoute
+  '/netflix': typeof NetflixRoute
   '/panduan': typeof PanduanRoute
   '/sistem': typeof SistemRoute
   '/status': typeof StatusRoute
@@ -95,6 +108,7 @@ export interface FileRoutesByFullPath {
   '/troubleshooting': typeof TroubleshootingRoute
   '/viu': typeof ViuRoute
   '/api/hidaka-ai': typeof ApiHidakaAiRoute
+  '/api/netflix': typeof ApiNetflixRoute
   '/api/viu': typeof ApiViuRoute
 }
 export interface FileRoutesByTo {
@@ -102,6 +116,7 @@ export interface FileRoutesByTo {
   '/aktivasi': typeof AktivasiRoute
   '/faq': typeof FaqRoute
   '/kontribusi': typeof KontribusiRoute
+  '/netflix': typeof NetflixRoute
   '/panduan': typeof PanduanRoute
   '/sistem': typeof SistemRoute
   '/status': typeof StatusRoute
@@ -109,6 +124,7 @@ export interface FileRoutesByTo {
   '/troubleshooting': typeof TroubleshootingRoute
   '/viu': typeof ViuRoute
   '/api/hidaka-ai': typeof ApiHidakaAiRoute
+  '/api/netflix': typeof ApiNetflixRoute
   '/api/viu': typeof ApiViuRoute
 }
 export interface FileRoutesById {
@@ -117,6 +133,7 @@ export interface FileRoutesById {
   '/aktivasi': typeof AktivasiRoute
   '/faq': typeof FaqRoute
   '/kontribusi': typeof KontribusiRoute
+  '/netflix': typeof NetflixRoute
   '/panduan': typeof PanduanRoute
   '/sistem': typeof SistemRoute
   '/status': typeof StatusRoute
@@ -124,6 +141,7 @@ export interface FileRoutesById {
   '/troubleshooting': typeof TroubleshootingRoute
   '/viu': typeof ViuRoute
   '/api/hidaka-ai': typeof ApiHidakaAiRoute
+  '/api/netflix': typeof ApiNetflixRoute
   '/api/viu': typeof ApiViuRoute
 }
 export interface FileRouteTypes {
@@ -133,6 +151,7 @@ export interface FileRouteTypes {
     | '/aktivasi'
     | '/faq'
     | '/kontribusi'
+    | '/netflix'
     | '/panduan'
     | '/sistem'
     | '/status'
@@ -140,6 +159,7 @@ export interface FileRouteTypes {
     | '/troubleshooting'
     | '/viu'
     | '/api/hidaka-ai'
+    | '/api/netflix'
     | '/api/viu'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -147,6 +167,7 @@ export interface FileRouteTypes {
     | '/aktivasi'
     | '/faq'
     | '/kontribusi'
+    | '/netflix'
     | '/panduan'
     | '/sistem'
     | '/status'
@@ -154,6 +175,7 @@ export interface FileRouteTypes {
     | '/troubleshooting'
     | '/viu'
     | '/api/hidaka-ai'
+    | '/api/netflix'
     | '/api/viu'
   id:
     | '__root__'
@@ -161,6 +183,7 @@ export interface FileRouteTypes {
     | '/aktivasi'
     | '/faq'
     | '/kontribusi'
+    | '/netflix'
     | '/panduan'
     | '/sistem'
     | '/status'
@@ -168,6 +191,7 @@ export interface FileRouteTypes {
     | '/troubleshooting'
     | '/viu'
     | '/api/hidaka-ai'
+    | '/api/netflix'
     | '/api/viu'
   fileRoutesById: FileRoutesById
 }
@@ -176,6 +200,7 @@ export interface RootRouteChildren {
   AktivasiRoute: typeof AktivasiRoute
   FaqRoute: typeof FaqRoute
   KontribusiRoute: typeof KontribusiRoute
+  NetflixRoute: typeof NetflixRoute
   PanduanRoute: typeof PanduanRoute
   SistemRoute: typeof SistemRoute
   StatusRoute: typeof StatusRoute
@@ -183,6 +208,7 @@ export interface RootRouteChildren {
   TroubleshootingRoute: typeof TroubleshootingRoute
   ViuRoute: typeof ViuRoute
   ApiHidakaAiRoute: typeof ApiHidakaAiRoute
+  ApiNetflixRoute: typeof ApiNetflixRoute
   ApiViuRoute: typeof ApiViuRoute
 }
 
@@ -214,6 +240,13 @@ declare module '@tanstack/react-router' {
       path: '/kontribusi'
       fullPath: '/kontribusi'
       preLoaderRoute: typeof KontribusiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/netflix': {
+      id: '/netflix'
+      path: '/netflix'
+      fullPath: '/netflix'
+      preLoaderRoute: typeof NetflixRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/panduan': {
@@ -265,6 +298,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHidakaAiRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/netflix': {
+      id: '/api/netflix'
+      path: '/api/netflix'
+      fullPath: '/api/netflix'
+      preLoaderRoute: typeof ApiNetflixRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/viu': {
       id: '/api/viu'
       path: '/api/viu'
@@ -280,6 +320,7 @@ const rootRouteChildren: RootRouteChildren = {
   AktivasiRoute: AktivasiRoute,
   FaqRoute: FaqRoute,
   KontribusiRoute: KontribusiRoute,
+  NetflixRoute: NetflixRoute,
   PanduanRoute: PanduanRoute,
   SistemRoute: SistemRoute,
   StatusRoute: StatusRoute,
@@ -287,6 +328,7 @@ const rootRouteChildren: RootRouteChildren = {
   TroubleshootingRoute: TroubleshootingRoute,
   ViuRoute: ViuRoute,
   ApiHidakaAiRoute: ApiHidakaAiRoute,
+  ApiNetflixRoute: ApiNetflixRoute,
   ApiViuRoute: ApiViuRoute,
 }
 export const routeTree = rootRouteImport
