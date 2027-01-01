@@ -6,6 +6,10 @@ const DEFAULT_API_URL = "https://api.theresav.com/api/premium/netflix/link";
 const DEFAULT_COUNTRY = "Indonesia";
 const MAX_COUNTRY_LENGTH = 48;
 
+const DEFAULT_UPSTREAM_TIMEOUT_MS = 45_000;
+const MIN_UPSTREAM_TIMEOUT_MS = 5_000;
+const MAX_UPSTREAM_TIMEOUT_MS = 120_000;
+
 const RATE_LIMIT_COOLDOWN_MS = 60 * 1000;
 const QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
 const MIN_RETRY_AFTER_MS = 5 * 1000;
@@ -31,6 +35,14 @@ function getApiUrl(): string {
   } catch {
     return DEFAULT_API_URL;
   }
+}
+
+function getUpstreamTimeoutMs(): number {
+  const raw = process.env["THERESAV_NETFLIX_TIMEOUT_MS"]?.trim();
+  if (!raw) return DEFAULT_UPSTREAM_TIMEOUT_MS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_UPSTREAM_TIMEOUT_MS;
+  return Math.min(MAX_UPSTREAM_TIMEOUT_MS, Math.max(MIN_UPSTREAM_TIMEOUT_MS, Math.round(parsed)));
 }
 
 function getEndpointHost(urlStr: string): string {
@@ -245,6 +257,10 @@ export const Route = createFileRoute("/api/netflix")({
         targetUrl.searchParams.set("country", requestedCountry);
 
         const candidateIndices = getOrderedCandidateIndices(keys, Date.now());
+        const upstreamTimeoutMs = getUpstreamTimeoutMs();
+        const timeoutSec = Math.round(upstreamTimeoutMs / 1000);
+        const deadline = Date.now() + upstreamTimeoutMs;
+
         let rotatedAttempts = 0;
         let lastLimitStatus = 429;
         let lastLimitData: NetflixApiResponse | undefined;
@@ -252,6 +268,22 @@ export const Route = createFileRoute("/api/netflix")({
         let lastKeyIndex = candidateIndices[0] ?? 0;
 
         for (let attempt = 0; attempt < candidateIndices.length; attempt++) {
+          const remainingMs = deadline - Date.now();
+          if (remainingMs < 1_000) {
+            return jsonResponse(
+              {
+                ok: false,
+                source: "server",
+                requestedCountry,
+                keySlot: lastKeyIndex + 1,
+                totalKeys,
+                rotatedAttempts,
+                error: `Koneksi ke server API melebihi batas waktu (${timeoutSec} detik). Silakan coba lagi.`,
+              },
+              504,
+            );
+          }
+
           const keyIndex = candidateIndices[attempt]!;
           const apiKey = keys[keyIndex]!;
           lastKeyIndex = keyIndex;
@@ -263,7 +295,7 @@ export const Route = createFileRoute("/api/netflix")({
                 "x-api-key": apiKey,
                 Accept: "application/json",
               },
-              signal: AbortSignal.timeout(15000),
+              signal: AbortSignal.timeout(remainingMs),
             });
 
             const rawText = await upstream.text();
@@ -384,7 +416,7 @@ export const Route = createFileRoute("/api/netflix")({
                 totalKeys,
                 rotatedAttempts,
                 error: isTimeout
-                  ? "Koneksi ke server API melebihi batas waktu (15 detik). Silakan coba lagi."
+                  ? `Koneksi ke server API melebihi batas waktu (${timeoutSec} detik). Silakan coba lagi.`
                   : "Gagal terhubung ke server API. Periksa koneksi jaringan atau coba beberapa saat lagi.",
               },
               isTimeout ? 504 : 502,
