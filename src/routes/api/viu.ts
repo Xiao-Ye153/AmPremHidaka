@@ -3,6 +3,18 @@ import { createFileRoute } from "@tanstack/react-router";
 import type { ViuApiResponse } from "@/lib/viu-types";
 
 const DEFAULT_API_URL = "https://api.theresav.com/api/premium/viu";
+const RATE_LIMIT_COOLDOWN_MS = 60 * 1000;
+const QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
+const MIN_RETRY_AFTER_MS = 5 * 1000;
+const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
+
+const LIMIT_MESSAGE_REGEX =
+  /\b(429|rate[\s_-]?limit|too many requests|limit|quota|kuota|habis|exceeded|exhausted)\b/i;
+const QUOTA_MESSAGE_REGEX = /\b(quota|kuota|habis|daily|harian|exhausted)\b/i;
+
+// Pointer rotasi & cooldown in-memory per instance runtime server.
+let currentKeyIndex = 0;
+const keyCooldowns = new Map<string, number>();
 
 function getApiUrl(): string {
   const raw = process.env["THERESAV_API_URL"]?.trim();
@@ -26,12 +38,131 @@ function getEndpointHost(urlStr: string): string {
   }
 }
 
-function mapErrorMessage(status: number, body?: Partial<ViuApiResponse>): string {
-  const upstreamMsg =
+function splitKeys(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[\r\n,;]+/)
+    .map((key) => key.trim())
+    .filter(Boolean);
+}
+
+function getApiKeys(): string[] {
+  const collected: string[] = [];
+
+  // 1. Pool utama: THERESAV_API_KEYS (pisahkan dengan koma, titik koma, atau baris baru)
+  collected.push(...splitKeys(process.env["THERESAV_API_KEYS"]));
+
+  // 2. Fallback / kompatibel mundur: THERESAV_API_KEY (tunggal atau banyak)
+  collected.push(...splitKeys(process.env["THERESAV_API_KEY"]));
+
+  // 3. Fallback bernomor: THERESAV_API_KEY_1, THERESAV_API_KEY_2, dst.
+  const numberedEntries = Object.entries(process.env)
+    .map(([name, value]) => {
+      const match = /^THERESAV_API_KEY_(\d+)$/.exec(name);
+      return match && value ? { order: Number(match[1]), value } : null;
+    })
+    .filter((entry): entry is { order: number; value: string } => entry !== null)
+    .sort((a, b) => a.order - b.order);
+
+  for (const entry of numberedEntries) {
+    collected.push(...splitKeys(entry.value));
+  }
+
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const key of collected) {
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(key);
+    }
+  }
+  return unique;
+}
+
+function getOrderedCandidateIndices(keys: string[], now: number): number[] {
+  const count = keys.length;
+  if (count === 0) return [];
+
+  for (const [key, until] of keyCooldowns.entries()) {
+    if (until <= now) {
+      keyCooldowns.delete(key);
+    }
+  }
+
+  const startIndex = currentKeyIndex % count;
+  const available: number[] = [];
+  const coolingDown: Array<{ index: number; until: number }> = [];
+
+  for (let offset = 0; offset < count; offset++) {
+    const index = (startIndex + offset) % count;
+    const key = keys[index]!;
+    const cooldownUntil = keyCooldowns.get(key) ?? 0;
+    if (cooldownUntil <= now) {
+      available.push(index);
+    } else {
+      coolingDown.push({ index, until: cooldownUntil });
+    }
+  }
+
+  if (available.length > 0) {
+    return available;
+  }
+
+  // Jika semua key sedang cooldown, tetap coba dari yang paling cepat selesai
+  // agar cepat pulih bila kuota upstream sudah direset lebih awal.
+  return coolingDown.sort((a, b) => a.until - b.until).map((item) => item.index);
+}
+
+function getUpstreamMessage(body?: Partial<ViuApiResponse> | null): string {
+  return (
     (typeof body?.message === "string" && body.message.trim()) ||
     (typeof body?.error === "string" && body.error.trim()) ||
-    "";
+    ""
+  );
+}
 
+function isRateLimitOrQuotaError(status: number, body?: Partial<ViuApiResponse> | null): boolean {
+  if (status === 429) return true;
+
+  const isErrorResponse = status >= 400 || body?.status === false;
+  if (!isErrorResponse) return false;
+
+  const remaining = body?.usage?.remaining;
+  if (typeof remaining === "number" && remaining <= 0) return true;
+
+  const msg = getUpstreamMessage(body);
+  return msg.length > 0 && LIMIT_MESSAGE_REGEX.test(msg);
+}
+
+function parseCooldownMs(
+  retryAfterHeader: string | null,
+  body?: Partial<ViuApiResponse> | null,
+): number {
+  if (retryAfterHeader) {
+    const asSeconds = Number(retryAfterHeader.trim());
+    if (Number.isFinite(asSeconds) && asSeconds > 0) {
+      return Math.min(MAX_RETRY_AFTER_MS, Math.max(MIN_RETRY_AFTER_MS, asSeconds * 1000));
+    }
+    const asDate = Date.parse(retryAfterHeader);
+    if (Number.isFinite(asDate)) {
+      const diff = asDate - Date.now();
+      if (diff > 0) {
+        return Math.min(MAX_RETRY_AFTER_MS, Math.max(MIN_RETRY_AFTER_MS, diff));
+      }
+    }
+  }
+
+  const remaining = body?.usage?.remaining;
+  const msg = getUpstreamMessage(body);
+  if ((typeof remaining === "number" && remaining <= 0) || QUOTA_MESSAGE_REGEX.test(msg)) {
+    return QUOTA_COOLDOWN_MS;
+  }
+
+  return RATE_LIMIT_COOLDOWN_MS;
+}
+
+function mapErrorMessage(status: number, body?: Partial<ViuApiResponse>): string {
+  const upstreamMsg = getUpstreamMessage(body);
   if (upstreamMsg) return upstreamMsg;
   if (status === 401 || status === 403) {
     return "API key tidak valid atau tidak memiliki izin untuk endpoint ini.";
@@ -63,111 +194,194 @@ export const Route = createFileRoute("/api/viu")({
     handlers: {
       GET: async () => {
         const apiUrl = getApiUrl();
-        const configured = Boolean(process.env["THERESAV_API_KEY"]?.trim());
+        const keys = getApiKeys();
         return jsonResponse({
-          configured,
+          configured: keys.length > 0,
           endpointHost: getEndpointHost(apiUrl),
+          keyCount: keys.length,
         });
       },
-      POST: async ({ request }) => {
-        const customKey = request.headers.get("x-custom-api-key")?.trim() || "";
-        const envKey = process.env["THERESAV_API_KEY"]?.trim() || "";
-        const apiKey = customKey || envKey;
-        const source = customKey ? "custom" : "server";
+      POST: async () => {
+        const keys = getApiKeys();
+        const totalKeys = keys.length;
 
-        if (!apiKey) {
+        if (totalKeys === 0) {
           return jsonResponse(
             {
               ok: false,
+              source: "server",
+              totalKeys: 0,
               error:
-                "API key belum diatur. Tambahkan THERESAV_API_KEY di Environment Variables Vercel atau masukkan API key kustom di menu Pengaturan.",
+                "API key belum diatur. Tambahkan THERESAV_API_KEYS (atau THERESAV_API_KEY) di Environment Variables Vercel.",
             },
             400,
           );
         }
 
         const apiUrl = getApiUrl();
+        const candidateIndices = getOrderedCandidateIndices(keys, Date.now());
+        let rotatedAttempts = 0;
+        let lastLimitStatus = 429;
+        let lastLimitData: ViuApiResponse | undefined;
+        let lastLimitError = "";
+        let lastKeyIndex = candidateIndices[0] ?? 0;
 
-        try {
-          const upstream = await fetch(apiUrl, {
-            method: "GET",
-            headers: {
-              "x-api-key": apiKey,
-              Accept: "application/json",
-            },
-            signal: AbortSignal.timeout(15000),
-          });
+        for (let attempt = 0; attempt < candidateIndices.length; attempt++) {
+          const keyIndex = candidateIndices[attempt]!;
+          const apiKey = keys[keyIndex]!;
+          lastKeyIndex = keyIndex;
 
-          const rawText = await upstream.text();
-          let parsed: ViuApiResponse | null = null;
+          try {
+            const upstream = await fetch(apiUrl, {
+              method: "GET",
+              headers: {
+                "x-api-key": apiKey,
+                Accept: "application/json",
+              },
+              signal: AbortSignal.timeout(15000),
+            });
 
-          if (rawText) {
-            try {
-              parsed = JSON.parse(rawText) as ViuApiResponse;
-            } catch {
-              parsed = null;
+            const rawText = await upstream.text();
+            let parsed: ViuApiResponse | null = null;
+
+            if (rawText) {
+              try {
+                parsed = JSON.parse(rawText) as ViuApiResponse;
+              } catch {
+                parsed = null;
+              }
             }
-          }
 
-          if (!upstream.ok) {
+            if (!upstream.ok) {
+              if (isRateLimitOrQuotaError(upstream.status, parsed)) {
+                const cooldownMs = parseCooldownMs(upstream.headers.get("retry-after"), parsed);
+                keyCooldowns.set(apiKey, Date.now() + cooldownMs);
+                currentKeyIndex = (keyIndex + 1) % totalKeys;
+                rotatedAttempts += 1;
+                lastLimitStatus =
+                  upstream.status >= 400 && upstream.status < 600 ? upstream.status : 429;
+                lastLimitData = parsed ?? undefined;
+                lastLimitError = mapErrorMessage(upstream.status, parsed ?? undefined);
+                continue;
+              }
+
+              currentKeyIndex = keyIndex;
+              return jsonResponse(
+                {
+                  ok: false,
+                  upstreamStatus: upstream.status,
+                  source: "server",
+                  keySlot: keyIndex + 1,
+                  totalKeys,
+                  rotatedAttempts,
+                  error: mapErrorMessage(upstream.status, parsed ?? undefined),
+                  ...(parsed ? { data: parsed } : {}),
+                },
+                upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502,
+              );
+            }
+
+            if (!parsed || typeof parsed !== "object") {
+              currentKeyIndex = keyIndex;
+              return jsonResponse(
+                {
+                  ok: false,
+                  upstreamStatus: upstream.status,
+                  source: "server",
+                  keySlot: keyIndex + 1,
+                  totalKeys,
+                  rotatedAttempts,
+                  error: "Respons dari API bukan format JSON yang valid.",
+                },
+                502,
+              );
+            }
+
+            if (parsed.status === false) {
+              if (isRateLimitOrQuotaError(upstream.status, parsed)) {
+                const cooldownMs = parseCooldownMs(upstream.headers.get("retry-after"), parsed);
+                keyCooldowns.set(apiKey, Date.now() + cooldownMs);
+                currentKeyIndex = (keyIndex + 1) % totalKeys;
+                rotatedAttempts += 1;
+                lastLimitStatus = 429;
+                lastLimitData = parsed;
+                lastLimitError = mapErrorMessage(upstream.status, parsed);
+                continue;
+              }
+
+              currentKeyIndex = keyIndex;
+              return jsonResponse(
+                {
+                  ok: false,
+                  upstreamStatus: upstream.status,
+                  source: "server",
+                  keySlot: keyIndex + 1,
+                  totalKeys,
+                  rotatedAttempts,
+                  error: mapErrorMessage(upstream.status, parsed),
+                  data: parsed,
+                },
+                422,
+              );
+            }
+
+            // Jika kuota key ini baru saja habis tepat di respons sukses ini,
+            // majukan pointer ke key berikutnya untuk permintaan selanjutnya.
+            if (typeof parsed.usage?.remaining === "number" && parsed.usage.remaining <= 0) {
+              keyCooldowns.set(apiKey, Date.now() + QUOTA_COOLDOWN_MS);
+              currentKeyIndex = (keyIndex + 1) % totalKeys;
+            } else {
+              currentKeyIndex = keyIndex;
+            }
+
+            return jsonResponse({
+              ok: true,
+              upstreamStatus: upstream.status,
+              source: "server",
+              keySlot: keyIndex + 1,
+              totalKeys,
+              rotatedAttempts,
+              data: parsed,
+            });
+          } catch (err) {
+            const isTimeout =
+              err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+
+            currentKeyIndex = keyIndex;
             return jsonResponse(
               {
                 ok: false,
-                upstreamStatus: upstream.status,
-                source,
-                error: mapErrorMessage(upstream.status, parsed ?? undefined),
-                ...(parsed ? { data: parsed } : {}),
+                source: "server",
+                keySlot: keyIndex + 1,
+                totalKeys,
+                rotatedAttempts,
+                error: isTimeout
+                  ? "Koneksi ke server API melebihi batas waktu (15 detik). Silakan coba lagi."
+                  : "Gagal terhubung ke server API. Periksa koneksi jaringan atau coba beberapa saat lagi.",
               },
-              upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502,
+              isTimeout ? 504 : 502,
             );
           }
-
-          if (!parsed || typeof parsed !== "object") {
-            return jsonResponse(
-              {
-                ok: false,
-                upstreamStatus: upstream.status,
-                source,
-                error: "Respons dari API bukan format JSON yang valid.",
-              },
-              502,
-            );
-          }
-
-          if (parsed.status === false) {
-            return jsonResponse(
-              {
-                ok: false,
-                upstreamStatus: upstream.status,
-                source,
-                error: mapErrorMessage(upstream.status, parsed),
-                data: parsed,
-              },
-              422,
-            );
-          }
-
-          return jsonResponse({
-            ok: true,
-            upstreamStatus: upstream.status,
-            source,
-            data: parsed,
-          });
-        } catch (err) {
-          const isTimeout =
-            err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
-
-          return jsonResponse(
-            {
-              ok: false,
-              source,
-              error: isTimeout
-                ? "Koneksi ke server API melebihi batas waktu (15 detik). Silakan coba lagi."
-                : "Gagal terhubung ke server API. Periksa koneksi jaringan atau coba beberapa saat lagi.",
-            },
-            isTimeout ? 504 : 502,
-          );
         }
+
+        const allLimitedError =
+          totalKeys > 1
+            ? `Semua API key (${totalKeys} key) sedang mencapai batas/limit (429). Silakan coba lagi beberapa saat lagi.`
+            : lastLimitError || mapErrorMessage(429);
+
+        return jsonResponse(
+          {
+            ok: false,
+            upstreamStatus: lastLimitStatus,
+            source: "server",
+            keySlot: lastKeyIndex + 1,
+            totalKeys,
+            rotatedAttempts,
+            error: allLimitedError,
+            ...(lastLimitData ? { data: lastLimitData } : {}),
+          },
+          429,
+        );
       },
     },
   },

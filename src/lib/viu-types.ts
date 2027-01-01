@@ -26,12 +26,15 @@ export interface ViuHistoryItem {
   id: string;
   fetchedAt: string;
   source: "server" | "custom";
+  keySlot?: number;
+  totalKeys?: number;
   data: ViuApiResponse;
 }
 
 export interface ViuProxyConfigResponse {
   configured: boolean;
   endpointHost: string;
+  keyCount: number;
 }
 
 export interface ViuProxyFetchResponse {
@@ -39,5 +42,8 @@ export interface ViuProxyFetchResponse {
   data?: ViuApiResponse;
   error?: string;
   upstreamStatus?: number;
-  source?: "server" | "custom";
+  source?: "server";
+  keySlot?: number;
+  totalKeys?: number;
+  rotatedAttempts?: number;
 }

@@ -24,7 +24,7 @@ const sideNotes = [
   {
     icon: "fa-solid fa-shield-halved",
     title: "API Key Terlindungi",
-    desc: "Permintaan diteruskan lewat route server /api/viu menggunakan env THERESAV_API_KEY, jadi tidak terbaca di DevTools.",
+    desc: "Permintaan diteruskan lewat route server /api/viu menggunakan env THERESAV_API_KEYS / THERESAV_API_KEY dengan rotasi otomatis saat limit (429), jadi tidak terbaca di DevTools.",
   },
   {
     icon: "fa-solid fa-gauge-high",
