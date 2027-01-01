@@ -406,15 +406,15 @@ export function NetflixWorkspace() {
   const selectedLinkSafe = isSafeHttpsUrl(selectedLink) ? selectedLink : null;
 
   return (
-    <div className="space-y-8">
+    <div className="w-full max-w-full min-w-0 space-y-8">
       {/* Control Deck with Netflix Crimson Ribbon */}
-      <div className="overflow-hidden rounded-2xl border border-foreground bg-card shadow-[6px_6px_0_0_var(--ink)]">
+      <div className="w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-foreground bg-card shadow-[6px_6px_0_0_var(--ink)]">
         <div className="nf-ribbon-bar" aria-hidden="true" />
 
-        <div className="p-5 sm:p-6">
+        <div className="min-w-0 p-5 sm:p-6">
           {/* Region / Country Selector */}
-          <div className="mb-5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-5 min-w-0 space-y-2.5">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="input-nf-country"
                 className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
@@ -427,7 +427,7 @@ export function NetflixWorkspace() {
               </span>
             </div>
 
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center">
               <Input
                 id="input-nf-country"
                 type="text"
@@ -435,7 +435,7 @@ export function NetflixWorkspace() {
                 onChange={(e) => setCountry(e.target.value)}
                 maxLength={48}
                 placeholder="Contoh: Indonesia, US, JP"
-                className="glass-input h-10 font-mono text-xs sm:max-w-[14rem]"
+                className="glass-input h-10 w-full font-mono text-xs sm:max-w-[14rem]"
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -462,7 +462,7 @@ export function NetflixWorkspace() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-4 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-col gap-4 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
@@ -514,7 +514,7 @@ export function NetflixWorkspace() {
 
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-foreground">
-                <span className={`h-2 w-2 rounded-full ${statusTone}`} aria-hidden="true" />
+                <span className={`h-2 w-2 shrink-0 rounded-full ${statusTone}`} aria-hidden="true" />
                 <span>{statusLabel}</span>
               </span>
             </div>
@@ -522,7 +522,7 @@ export function NetflixWorkspace() {
 
           {/* Upstream API Quota Scrubber */}
           {lastUsage && (
-            <div className="mt-5 border-t border-border pt-4" id="nf-quota-scrubber">
+            <div className="mt-5 min-w-0 border-t border-border pt-4" id="nf-quota-scrubber">
               <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
                 <span className="flex items-center gap-2 text-muted-foreground">
                   <i className="fa-solid fa-film text-[10px]" aria-hidden="true" />
@@ -574,15 +574,17 @@ export function NetflixWorkspace() {
         <div
           role="alert"
           id="nf-error-banner"
-          className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3.5 text-sm text-foreground"
+          className="flex w-full min-w-0 items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3.5 text-sm text-foreground"
         >
           <i
-            className="fa-solid fa-circle-exclamation mt-0.5 text-destructive"
+            className="fa-solid fa-circle-exclamation mt-0.5 shrink-0 text-destructive"
             aria-hidden="true"
           />
-          <div>
+          <div className="min-w-0">
             <p className="font-semibold">Permintaan gagal</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{errorMsg}</p>
+            <p className="mt-0.5 break-words text-xs leading-relaxed text-muted-foreground">
+              {errorMsg}
+            </p>
           </div>
         </div>
       )}
@@ -591,12 +593,12 @@ export function NetflixWorkspace() {
       {loading ? (
         <div
           aria-busy="true"
-          className="overflow-hidden rounded-2xl border border-foreground bg-card p-6 shadow-soft"
+          className="w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-foreground bg-card p-6 shadow-soft"
         >
-          <div className="space-y-3 animate-pulse">
+          <div className="animate-pulse space-y-3">
             <div className="h-3 w-32 rounded bg-surface" />
-            <div className="h-6 w-72 rounded bg-surface" />
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="h-6 w-full max-w-72 rounded bg-surface" />
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="h-14 rounded-xl bg-surface" />
               <div className="h-14 rounded-xl bg-surface" />
               <div className="h-14 rounded-xl bg-surface" />
@@ -607,20 +609,20 @@ export function NetflixWorkspace() {
       ) : activeItem ? (
         <article
           id="nf-pass-card"
-          className="animate-fade-up overflow-hidden rounded-2xl border border-foreground bg-card shadow-[6px_6px_0_0_var(--ink)]"
+          className="animate-fade-up w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-foreground bg-card shadow-[6px_6px_0_0_var(--ink)]"
         >
           {/* Matte Obsidian Screening Stage Header */}
-          <div className="nf-stage-card relative p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="nf-stage-card relative min-w-0 p-5 sm:p-6">
+            <div className="flex min-w-0 flex-wrap items-start justify-between gap-4">
               <div className="min-w-0">
                 <p className="flex items-center gap-2 font-mono text-[11px] tracking-wider text-white/70 uppercase">
                   <span
-                    className="inline-flex h-4 w-4 items-center justify-center rounded-[3px] bg-[var(--nf-red)] font-display text-[10px] font-black text-white"
+                    className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] bg-[var(--nf-red)] font-display text-[10px] font-black text-white"
                     aria-hidden="true"
                   >
                     N
                   </span>
-                  <span>NETFLIX SERIES PASS · {accountCountry}</span>
+                  <span className="truncate">NETFLIX SERIES PASS · {accountCountry}</span>
                 </p>
                 <h2 className="mt-2 break-words font-display text-xl font-semibold text-white sm:text-2xl">
                   {planLabel}{" "}
@@ -628,7 +630,9 @@ export function NetflixWorkspace() {
                     {connectionInfo ? `· ${connectionInfo}` : "· UHD"}
                   </span>
                 </h2>
-                <p className="mt-1.5 font-mono text-xs text-white/70">{accountStatus}</p>
+                <p className="mt-1.5 break-words font-mono text-xs text-white/70">
+                  {accountStatus}
+                </p>
               </div>
 
               <div className="flex flex-col items-start gap-2 font-mono text-[11px] sm:items-end">
@@ -660,10 +664,10 @@ export function NetflixWorkspace() {
 
           <div className="nf-ribbon-bar h-[5px]" aria-hidden="true" />
 
-          <div className="space-y-6 p-5 sm:p-6">
+          <div className="min-w-0 space-y-6 p-5 sm:p-6">
             {/* Device Login Link Selector */}
-            <section aria-label="Link login perangkat Netflix">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <section aria-label="Link login perangkat Netflix" className="min-w-0">
+              <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <h3 className="font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
                   Pilih Perangkat Login (NFToken)
                 </h3>
@@ -672,7 +676,7 @@ export function NetflixWorkspace() {
                 </span>
               </div>
 
-              <div className="grid gap-2.5 sm:grid-cols-3" role="tablist">
+              <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-3" role="tablist">
                 {deviceMeta.map((device) => {
                   const isSelected = activeDevice === device.key;
                   const hasLink = isSafeHttpsUrl(activeResult?.links?.[device.key]);
@@ -685,7 +689,7 @@ export function NetflixWorkspace() {
                       id={`tab-nf-${device.key}`}
                       onClick={() => setActiveDevice(device.key)}
                       disabled={!hasLink}
-                      className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
+                      className={`flex w-full min-w-0 cursor-pointer items-center gap-3 overflow-hidden rounded-xl border px-3.5 py-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
                         isSelected
                           ? "border-foreground bg-[var(--nf-red-soft)] shadow-[3px_3px_0_0_var(--ink)]"
                           : "border-border bg-surface hover:border-foreground"
@@ -700,7 +704,7 @@ export function NetflixWorkspace() {
                       >
                         <i className={`${device.icon} text-xs`} aria-hidden="true" />
                       </span>
-                      <span className="min-w-0">
+                      <span className="min-w-0 flex-1">
                         <span className="block truncate text-xs font-semibold text-foreground">
                           {device.label}
                         </span>
@@ -714,8 +718,8 @@ export function NetflixWorkspace() {
               </div>
 
               {/* Active Device Action Box */}
-              <div className="mt-3 rounded-xl border border-foreground/25 bg-surface p-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="mt-3 w-full max-w-full min-w-0 overflow-hidden rounded-xl border border-foreground/25 bg-surface p-4">
+                <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-foreground">
                       Link {selectedDeviceMeta.label}
@@ -775,24 +779,29 @@ export function NetflixWorkspace() {
                 </div>
 
                 {selectedLinkSafe && (
-                  <p className="mt-3 truncate rounded-lg border border-border bg-card px-3 py-2 font-mono text-[11px] text-muted-foreground">
-                    {selectedLinkSafe}
-                  </p>
+                  <div className="mt-3 w-full max-w-full min-w-0 overflow-hidden rounded-lg border border-border bg-card px-3 py-2">
+                    <p
+                      title={selectedLinkSafe}
+                      className="block w-0 min-w-full truncate font-mono text-[11px] text-muted-foreground"
+                    >
+                      {selectedLinkSafe}
+                    </p>
+                  </div>
                 )}
               </div>
             </section>
 
             {/* Profile Tiles Strip (Netflix Profile Switcher Motif) */}
             {profiles.length > 0 && (
-              <section aria-label="Profil tersedia di akun Netflix">
+              <section aria-label="Profil tersedia di akun Netflix" className="min-w-0">
                 <h3 className="mb-2.5 font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
                   Profil Akun ({profiles.length})
                 </h3>
-                <div className="flex flex-wrap gap-2.5">
+                <div className="flex min-w-0 flex-wrap gap-2.5">
                   {profiles.map((profileName, idx) => (
                     <div
                       key={`${profileName}-${idx}`}
-                      className="flex items-center gap-2 rounded-xl border border-border bg-surface px-2.5 py-2"
+                      className="flex max-w-full min-w-0 items-center gap-2 rounded-xl border border-border bg-surface px-2.5 py-2"
                     >
                       <span
                         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-foreground/30 font-display text-[11px] font-bold ${
@@ -813,8 +822,8 @@ export function NetflixWorkspace() {
 
             {/* Account Metadata Spec Sheet */}
             {specItems.length > 0 && (
-              <section aria-label="Informasi detail akun Netflix">
-                <div className="mb-2.5 flex items-center justify-between gap-2">
+              <section aria-label="Informasi detail akun Netflix" className="min-w-0">
+                <div className="mb-2.5 flex min-w-0 flex-wrap items-center justify-between gap-2">
                   <h3 className="font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
                     Spesifikasi Akun
                   </h3>
@@ -828,7 +837,7 @@ export function NetflixWorkspace() {
                   </button>
                 </div>
 
-                <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {specItems.map((item) => {
                     const isContact = /^(email|phone)$/i.test(item.label.trim());
                     const displayValue = isContact && !showSensitive ? "••••••••••••" : item.value;
@@ -836,9 +845,9 @@ export function NetflixWorkspace() {
                     return (
                       <div
                         key={item.label}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface/70 px-3.5 py-2.5"
+                        className="flex min-w-0 items-center justify-between gap-2 overflow-hidden rounded-xl border border-border bg-surface/70 px-3.5 py-2.5"
                       >
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <p className="font-mono text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
                             {item.label}
                           </p>
@@ -871,13 +880,13 @@ export function NetflixWorkspace() {
             )}
 
             {/* Footer Meta + Raw JSON Toggle */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground">
-              <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground">
+              <div className="flex min-w-0 flex-wrap items-center gap-3 font-mono text-[11px]">
                 <span>Diambil {formatTimeId(activeItem.fetchedAt)}</span>
                 {activeItem.data.creator && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span>Creator: {activeItem.data.creator}</span>
+                    <span className="break-all">Creator: {activeItem.data.creator}</span>
                   </>
                 )}
               </div>
@@ -887,7 +896,7 @@ export function NetflixWorkspace() {
                 id="btn-nf-toggle-json"
                 onClick={() => setShowJson((v) => !v)}
                 aria-expanded={showJson}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] font-medium text-foreground transition-colors hover:border-foreground"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] font-medium text-foreground transition-colors hover:border-foreground"
               >
                 <i className="fa-solid fa-code text-[10px]" aria-hidden="true" />
                 <span>{showJson ? "Tutup JSON" : "Respons JSON"}</span>
@@ -896,15 +905,17 @@ export function NetflixWorkspace() {
           </div>
 
           {showJson && (
-            <div className="border-t border-foreground/20 bg-[var(--nf-ink)] text-white/90">
-              <div className="flex items-center justify-between border-b border-white/10 px-5 py-2.5 font-mono text-[11px] text-white/65">
-                <span>GET /api/premium/netflix/link?country={activeItem.requestedCountry}</span>
+            <div className="w-full max-w-full min-w-0 overflow-hidden border-t border-foreground/20 bg-[var(--nf-ink)] text-white/90">
+              <div className="flex min-w-0 items-center justify-between gap-2 border-b border-white/10 px-5 py-2.5 font-mono text-[11px] text-white/65">
+                <span className="min-w-0 flex-1 truncate">
+                  GET /api/premium/netflix/link?country={activeItem.requestedCountry}
+                </span>
                 <button
                   type="button"
                   onClick={() =>
                     copyText(JSON.stringify(activeItem.data, null, 2), "json", "Respons JSON")
                   }
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-white/80 hover:bg-white/10 hover:text-white"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-white/80 hover:bg-white/10 hover:text-white"
                 >
                   <i
                     className={copiedField === "json" ? "fa-solid fa-check" : "fa-regular fa-copy"}
@@ -913,7 +924,7 @@ export function NetflixWorkspace() {
                   <span>{copiedField === "json" ? "Tersalin" : "Salin"}</span>
                 </button>
               </div>
-              <pre className="overflow-x-auto px-5 py-4 font-mono text-xs leading-relaxed">
+              <pre className="w-0 min-w-full max-w-full overflow-x-auto px-5 py-4 font-mono text-xs leading-relaxed">
                 <code>{JSON.stringify(activeItem.data, null, 2)}</code>
               </pre>
             </div>
@@ -922,7 +933,7 @@ export function NetflixWorkspace() {
       ) : (
         <div
           id="nf-empty-state"
-          className="overflow-hidden rounded-2xl border border-dashed border-input bg-card/70"
+          className="w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-dashed border-input bg-card/70"
         >
           <div className="flex flex-col items-center px-6 py-12 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-foreground bg-[var(--nf-red)] font-display text-2xl font-black text-white shadow-[3px_3px_0_0_var(--ink)]">
@@ -943,23 +954,23 @@ export function NetflixWorkspace() {
 
       {/* NFToken Pipeline */}
       <div
-        className="rounded-xl border border-border bg-surface p-4 sm:p-5"
+        className="w-full max-w-full min-w-0 overflow-hidden rounded-xl border border-border bg-surface p-4 sm:p-5"
         aria-label="Alur pengambilan link login Netflix Premium"
       >
-        <div className="mb-3 flex items-center justify-between font-mono text-[11px] text-muted-foreground">
-          <span className="flex items-center gap-2">
-            <i className="fa-solid fa-tv text-[10px] text-foreground" aria-hidden="true" />
-            <span>ALUR TOKEN LOGIN NETFLIX</span>
+        <div className="mb-3 flex min-w-0 items-center justify-between gap-2 font-mono text-[11px] text-muted-foreground">
+          <span className="flex min-w-0 items-center gap-2">
+            <i className="fa-solid fa-tv shrink-0 text-[10px] text-foreground" aria-hidden="true" />
+            <span className="truncate">ALUR TOKEN LOGIN NETFLIX</span>
           </span>
-          <span>{config?.endpointHost || "api.theresav.com"}</span>
+          <span className="shrink-0">{config?.endpointHost || "api.theresav.com"}</span>
         </div>
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-4">
           {streamSteps.map((step, idx) => (
             <div
               key={step.title}
-              className="relative flex items-center gap-3 sm:flex-col sm:items-start"
+              className="relative flex min-w-0 items-center gap-3 sm:flex-col sm:items-start"
             >
-              <div className="flex w-full items-center gap-3">
+              <div className="flex w-full min-w-0 items-center gap-3">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-foreground/20 bg-card text-foreground shadow-2xs">
                   <i className={`${step.icon} text-xs`} aria-hidden="true" />
                 </div>
@@ -987,7 +998,7 @@ export function NetflixWorkspace() {
       {/* Arsip Link Tersimpan */}
       {history.length > 0 && (
         <SpotlightSurface interactive={false} className="p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pb-4">
             <h2 className="flex items-center gap-2 font-mono text-xs font-semibold text-foreground">
               <i className="fa-solid fa-box-archive text-primary" aria-hidden="true" />
               <span>ARSIP PASS NETFLIX ({history.length})</span>
@@ -1002,7 +1013,7 @@ export function NetflixWorkspace() {
             </button>
           </div>
 
-          <ul className="divide-y divide-border/80 rounded-xl border border-border bg-surface/50">
+          <ul className="w-full min-w-0 divide-y divide-border/80 overflow-hidden rounded-xl border border-border bg-surface/50">
             {history.map((item) => {
               const isActive = activeItem?.id === item.id;
               const info = Array.isArray(item.data.result?.accountInfo)
@@ -1016,7 +1027,7 @@ export function NetflixWorkspace() {
               return (
                 <li
                   key={item.id}
-                  className={`flex items-center justify-between gap-3 px-4 py-3 transition-colors ${
+                  className={`flex min-w-0 items-center justify-between gap-3 px-4 py-3 transition-colors ${
                     isActive ? "bg-[var(--nf-red-soft)]" : "hover:bg-card/60"
                   }`}
                 >
@@ -1043,7 +1054,7 @@ export function NetflixWorkspace() {
                         {expired ? "EXPIRED" : "AKTIF"}
                       </span>
                     </p>
-                    <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
                       Req {item.requestedCountry} · {formatTimeId(item.fetchedAt)}
                     </p>
                   </button>
