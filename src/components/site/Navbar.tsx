@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 const navItems = [
   { to: "/", label: "Beranda" },
   { to: "/aktivasi", label: "Aktivasi" },
+  { to: "/viu", label: "Viu Prem" },
   { to: "/testimoni", label: "Testimoni" },
   { to: "/panduan", label: "Panduan" },
   { to: "/troubleshooting", label: "Bantuan" },
@@ -87,7 +88,7 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-40 px-3 pt-3 sm:px-5 sm:pt-4">
       <div className="glass relative z-40 mx-auto max-w-[74rem] rounded-[1.375rem] border">
-        <div className="flex h-14 items-center justify-between gap-6 pr-2.5 pl-4 sm:pl-5">
+        <div className="flex h-14 items-center justify-between gap-4 pr-2.5 pl-4 sm:pl-5">
           {/* Zone 1: Brand */}
           <Link
             to="/"
@@ -132,7 +133,7 @@ export function Navbar() {
                   itemRefs.current[idx] = node;
                 }}
                 activeOptions={{ exact: item.to === "/" }}
-                className="relative z-10 shrink-0 rounded-full px-3.5 py-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors duration-300 hover:text-foreground data-[status=active]:text-foreground"
+                className="relative z-10 shrink-0 rounded-full px-2.5 py-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors duration-300 hover:text-foreground data-[status=active]:text-foreground"
               >
                 {item.label}
               </Link>

@@ -17,6 +17,7 @@ const primaryItems = [
 ] as const;
 
 const menuItems = [
+  { to: "/viu", label: "Viu Premium", icon: "fa-solid fa-clapperboard" },
   { to: "/panduan", label: "Panduan Lengkap", icon: "fa-solid fa-book-open" },
   { to: "/troubleshooting", label: "Troubleshooting", icon: "fa-solid fa-screwdriver-wrench" },
   { to: "/faq", label: "Pertanyaan Umum (FAQ)", icon: "fa-solid fa-circle-question" },

@@ -1,0 +1,43 @@
+export interface ViuAccountResult {
+  accountNumber?: number | string;
+  planDuration?: string;
+  password?: string;
+  packageStatus?: string;
+  phoneNumber?: string;
+  [key: string]: unknown;
+}
+
+export interface ViuUsage {
+  used: number;
+  limit: number;
+  remaining: number;
+}
+
+export interface ViuApiResponse {
+  creator?: string;
+  status: boolean;
+  message?: string;
+  error?: string;
+  result?: ViuAccountResult;
+  usage?: ViuUsage;
+}
+
+export interface ViuHistoryItem {
+  id: string;
+  fetchedAt: string;
+  source: "server" | "custom";
+  data: ViuApiResponse;
+}
+
+export interface ViuProxyConfigResponse {
+  configured: boolean;
+  endpointHost: string;
+}
+
+export interface ViuProxyFetchResponse {
+  ok: boolean;
+  data?: ViuApiResponse;
+  error?: string;
+  upstreamStatus?: number;
+  source?: "server" | "custom";
+}

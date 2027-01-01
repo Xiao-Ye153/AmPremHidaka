@@ -12,10 +12,15 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AktivasiRouteImport } from './routes/aktivasi'
 import { Route as FaqRouteImport } from './routes/faq'
+import { Route as KontribusiRouteImport } from './routes/kontribusi'
 import { Route as PanduanRouteImport } from './routes/panduan'
 import { Route as SistemRouteImport } from './routes/sistem'
 import { Route as StatusRouteImport } from './routes/status'
+import { Route as TestimoniRouteImport } from './routes/testimoni'
 import { Route as TroubleshootingRouteImport } from './routes/troubleshooting'
+import { Route as ViuRouteImport } from './routes/viu'
+import { Route as ApiHidakaAiRouteImport } from './routes/api/hidaka-ai'
+import { Route as ApiViuRouteImport } from './routes/api/viu'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -30,6 +35,11 @@ const AktivasiRoute = AktivasiRouteImport.update({
 const FaqRoute = FaqRouteImport.update({
   id: '/faq',
   path: '/faq',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KontribusiRoute = KontribusiRouteImport.update({
+  id: '/kontribusi',
+  path: '/kontribusi',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PanduanRoute = PanduanRouteImport.update({
@@ -47,9 +57,29 @@ const StatusRoute = StatusRouteImport.update({
   path: '/status',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TestimoniRoute = TestimoniRouteImport.update({
+  id: '/testimoni',
+  path: '/testimoni',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TroubleshootingRoute = TroubleshootingRouteImport.update({
   id: '/troubleshooting',
   path: '/troubleshooting',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ViuRoute = ViuRouteImport.update({
+  id: '/viu',
+  path: '/viu',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHidakaAiRoute = ApiHidakaAiRouteImport.update({
+  id: '/api/hidaka-ai',
+  path: '/api/hidaka-ai',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiViuRoute = ApiViuRouteImport.update({
+  id: '/api/viu',
+  path: '/api/viu',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -57,29 +87,44 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/aktivasi': typeof AktivasiRoute
   '/faq': typeof FaqRoute
+  '/kontribusi': typeof KontribusiRoute
   '/panduan': typeof PanduanRoute
   '/sistem': typeof SistemRoute
   '/status': typeof StatusRoute
+  '/testimoni': typeof TestimoniRoute
   '/troubleshooting': typeof TroubleshootingRoute
+  '/viu': typeof ViuRoute
+  '/api/hidaka-ai': typeof ApiHidakaAiRoute
+  '/api/viu': typeof ApiViuRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/aktivasi': typeof AktivasiRoute
   '/faq': typeof FaqRoute
+  '/kontribusi': typeof KontribusiRoute
   '/panduan': typeof PanduanRoute
   '/sistem': typeof SistemRoute
   '/status': typeof StatusRoute
+  '/testimoni': typeof TestimoniRoute
   '/troubleshooting': typeof TroubleshootingRoute
+  '/viu': typeof ViuRoute
+  '/api/hidaka-ai': typeof ApiHidakaAiRoute
+  '/api/viu': typeof ApiViuRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/aktivasi': typeof AktivasiRoute
   '/faq': typeof FaqRoute
+  '/kontribusi': typeof KontribusiRoute
   '/panduan': typeof PanduanRoute
   '/sistem': typeof SistemRoute
   '/status': typeof StatusRoute
+  '/testimoni': typeof TestimoniRoute
   '/troubleshooting': typeof TroubleshootingRoute
+  '/viu': typeof ViuRoute
+  '/api/hidaka-ai': typeof ApiHidakaAiRoute
+  '/api/viu': typeof ApiViuRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -87,38 +132,58 @@ export interface FileRouteTypes {
     | '/'
     | '/aktivasi'
     | '/faq'
+    | '/kontribusi'
     | '/panduan'
     | '/sistem'
     | '/status'
+    | '/testimoni'
     | '/troubleshooting'
+    | '/viu'
+    | '/api/hidaka-ai'
+    | '/api/viu'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/aktivasi'
     | '/faq'
+    | '/kontribusi'
     | '/panduan'
     | '/sistem'
     | '/status'
+    | '/testimoni'
     | '/troubleshooting'
+    | '/viu'
+    | '/api/hidaka-ai'
+    | '/api/viu'
   id:
     | '__root__'
     | '/'
     | '/aktivasi'
     | '/faq'
+    | '/kontribusi'
     | '/panduan'
     | '/sistem'
     | '/status'
+    | '/testimoni'
     | '/troubleshooting'
+    | '/viu'
+    | '/api/hidaka-ai'
+    | '/api/viu'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AktivasiRoute: typeof AktivasiRoute
   FaqRoute: typeof FaqRoute
+  KontribusiRoute: typeof KontribusiRoute
   PanduanRoute: typeof PanduanRoute
   SistemRoute: typeof SistemRoute
   StatusRoute: typeof StatusRoute
+  TestimoniRoute: typeof TestimoniRoute
   TroubleshootingRoute: typeof TroubleshootingRoute
+  ViuRoute: typeof ViuRoute
+  ApiHidakaAiRoute: typeof ApiHidakaAiRoute
+  ApiViuRoute: typeof ApiViuRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -144,6 +209,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FaqRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/kontribusi': {
+      id: '/kontribusi'
+      path: '/kontribusi'
+      fullPath: '/kontribusi'
+      preLoaderRoute: typeof KontribusiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/panduan': {
       id: '/panduan'
       path: '/panduan'
@@ -165,11 +237,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StatusRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/testimoni': {
+      id: '/testimoni'
+      path: '/testimoni'
+      fullPath: '/testimoni'
+      preLoaderRoute: typeof TestimoniRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/troubleshooting': {
       id: '/troubleshooting'
       path: '/troubleshooting'
       fullPath: '/troubleshooting'
       preLoaderRoute: typeof TroubleshootingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/viu': {
+      id: '/viu'
+      path: '/viu'
+      fullPath: '/viu'
+      preLoaderRoute: typeof ViuRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/hidaka-ai': {
+      id: '/api/hidaka-ai'
+      path: '/api/hidaka-ai'
+      fullPath: '/api/hidaka-ai'
+      preLoaderRoute: typeof ApiHidakaAiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/viu': {
+      id: '/api/viu'
+      path: '/api/viu'
+      fullPath: '/api/viu'
+      preLoaderRoute: typeof ApiViuRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -179,10 +279,15 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AktivasiRoute: AktivasiRoute,
   FaqRoute: FaqRoute,
+  KontribusiRoute: KontribusiRoute,
   PanduanRoute: PanduanRoute,
   SistemRoute: SistemRoute,
   StatusRoute: StatusRoute,
+  TestimoniRoute: TestimoniRoute,
   TroubleshootingRoute: TroubleshootingRoute,
+  ViuRoute: ViuRoute,
+  ApiHidakaAiRoute: ApiHidakaAiRoute,
+  ApiViuRoute: ApiViuRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

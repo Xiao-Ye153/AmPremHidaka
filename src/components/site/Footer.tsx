@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 const primaryLinks = [
   { to: "/", label: "Beranda" },
   { to: "/aktivasi", label: "Aktivasi" },
+  { to: "/viu", label: "Viu Premium" },
   { to: "/testimoni", label: "Live Canvas Testimoni" },
   { to: "/panduan", label: "Panduan Lengkap" },
   { to: "/troubleshooting", label: "Troubleshooting" },

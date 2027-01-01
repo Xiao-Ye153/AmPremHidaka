@@ -119,6 +119,12 @@ function Home() {
                   <span>Baca Panduan</span>
                 </Link>
               </Button>
+              <Button asChild size="lg" variant="outline" className="motion-press gap-2.5 px-5">
+                <Link to="/viu">
+                  <i className="fa-solid fa-clapperboard text-xs" aria-hidden="true" />
+                  <span>Viu Premium</span>
+                </Link>
+              </Button>
             </div>
 
             <div className="mt-8 border-t border-border pt-5">
