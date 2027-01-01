@@ -42,13 +42,13 @@ function ViuPage() {
   return (
     <>
       <section className="container-page pt-10 pb-8 sm:pt-14">
-        <div className="animate-fade-up flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
-          <div>
+        <div className="animate-fade-up flex min-w-0 flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
+          <div className="min-w-0">
             {/* Viu Cinema Reel Marker (parallels AM keyframe SectionIndex) */}
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span
                 aria-hidden="true"
-                className="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border border-foreground bg-[var(--viu-gold)] text-[7px] text-[var(--viu-ink)]"
+                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-foreground bg-[var(--viu-gold)] text-[7px] text-[var(--viu-ink)]"
               >
                 <i className="fa-solid fa-play" />
               </span>
@@ -72,20 +72,23 @@ function ViuPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl border border-foreground bg-[var(--viu-ink)] px-3.5 py-2 font-mono text-xs text-white shadow-[3px_3px_0_0_var(--viu-gold)]">
-            <i className="fa-solid fa-clapperboard text-[var(--viu-gold)]" aria-hidden="true" />
-            <span>NOW PLAYING · VIU</span>
+          <div className="flex max-w-full min-w-0 items-center gap-2 rounded-xl border border-foreground bg-[var(--viu-ink)] px-3.5 py-2 font-mono text-xs text-white shadow-[3px_3px_0_0_var(--viu-gold)]">
+            <i
+              className="fa-solid fa-clapperboard shrink-0 text-[var(--viu-gold)]"
+              aria-hidden="true"
+            />
+            <span className="truncate">NOW PLAYING · VIU</span>
           </div>
         </div>
 
-        <div className="mt-8 grid items-start gap-8 lg:grid-cols-12">
-          <div className="animate-fade-up stagger-1 lg:col-span-8">
+        <div className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+          <div className="animate-fade-up stagger-1 min-w-0 lg:col-span-8">
             <ViuPremWorkspace />
           </div>
 
-          <aside className="animate-fade-up stagger-2 space-y-4 lg:col-span-4">
+          <aside className="animate-fade-up stagger-2 min-w-0 space-y-4 lg:col-span-4">
             {/* Compact Cinema Pass Card */}
-            <div className="viu-reel-card overflow-hidden rounded-xl border border-foreground shadow-[4px_4px_0_0_var(--ink)]">
+            <div className="viu-reel-card min-w-0 overflow-hidden rounded-xl border border-foreground shadow-[4px_4px_0_0_var(--ink)]">
               <div className="p-5">
                 <div className="flex items-center justify-between font-mono text-[10px] tracking-widest text-white/60 uppercase">
                   <span>ADMIT ONE</span>
@@ -122,10 +125,10 @@ function ViuPage() {
                 {sideNotes.map((note) => (
                   <li key={note.title} className="py-3 first:pt-0 last:pb-0">
                     <p className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                      <i className={`${note.icon} text-primary`} aria-hidden="true" />
+                      <i className={`${note.icon} shrink-0 text-primary`} aria-hidden="true" />
                       <span>{note.title}</span>
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    <p className="mt-1 break-words text-xs leading-relaxed text-muted-foreground">
                       {note.desc}
                     </p>
                   </li>
@@ -135,16 +138,24 @@ function ViuPage() {
 
             <Reveal>
               <div className="grid grid-cols-2 gap-2.5">
-                <Button asChild variant="outline" className="motion-press w-full gap-2 text-xs">
+                <Button
+                  asChild
+                  variant="outline"
+                  className="motion-press w-full min-w-0 gap-2 text-xs"
+                >
                   <Link to="/aktivasi">
-                    <i className="fa-solid fa-bolt text-xs" aria-hidden="true" />
-                    <span>AM Premium</span>
+                    <i className="fa-solid fa-bolt shrink-0 text-xs" aria-hidden="true" />
+                    <span className="truncate">AM Premium</span>
                   </Link>
                 </Button>
-                <Button asChild variant="outline" className="motion-press w-full gap-2 text-xs">
+                <Button
+                  asChild
+                  variant="outline"
+                  className="motion-press w-full min-w-0 gap-2 text-xs"
+                >
                   <Link to="/status">
-                    <i className="fa-solid fa-server text-xs" aria-hidden="true" />
-                    <span>Status API</span>
+                    <i className="fa-solid fa-server shrink-0 text-xs" aria-hidden="true" />
+                    <span className="truncate">Status API</span>
                   </Link>
                 </Button>
               </div>
