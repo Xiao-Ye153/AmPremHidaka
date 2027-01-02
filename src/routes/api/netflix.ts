@@ -6,13 +6,19 @@
  * Note: pliss guys jangan di klaim 100% buatan lu, lu boleh kok modifikasi trs share lagi tapi tolong jangan ilangin header creator sama ch-nya
  */
 
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 
-import type { NetflixApiResponse } from "@/lib/netflix-types";
+import type { NetflixApiResponse, NetflixUserQuota } from "@/lib/netflix-types";
 
 const DEFAULT_API_URL = "https://api.theresav.com/api/premium/netflix/link";
 const DEFAULT_COUNTRY = "Indonesia";
 const MAX_COUNTRY_LENGTH = 48;
+
+const DEFAULT_DAILY_LIMIT_PER_IP = 5;
+const USER_QUOTA_COOKIE_NAME = "amprem_netflix_quota";
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const MAX_IP_BUCKETS = 500;
 
 const DEFAULT_UPSTREAM_TIMEOUT_MS = 40_000;
 const MIN_UPSTREAM_TIMEOUT_MS = 5_000;
@@ -35,13 +41,16 @@ const LIMIT_MESSAGE_REGEX =
   /\b(429|rate[\s_-]?limit|too many requests|limit|quota|kuota|habis|exceeded|exhausted)\b/i;
 const QUOTA_MESSAGE_REGEX = /\b(quota|kuota|habis|daily|harian|exhausted)\b/i;
 
-// Pointer rotasi & cooldown terpisah khusus endpoint Netflix agar tidak bentrok dengan cooldown Viu.
+// State terpisah khusus endpoint Netflix agar tidak bentrok dengan cooldown & kuota Viu.
 let currentKeyIndex = 0;
 const keyCooldowns = new Map<string, number>();
+const userDailyBuckets = new Map<string, { dayKey: string; count: number }>();
+const inFlightByIp = new Map<string, number>();
 
 type PrimaryFailure = {
   status: number;
   error: string;
+  keySlot?: number;
   data?: NetflixApiResponse;
 };
 
@@ -64,6 +73,132 @@ type FallbackRawResponse = {
 type FallbackAttemptResult =
   | { ok: true; status: number; host: string; data: NetflixApiResponse }
   | { ok: false; host: string; error: string };
+
+function getDailyLimitPerIp(): number {
+  const raw = process.env["NETFLIX_DAILY_LIMIT_PER_IP"]?.trim();
+  if (!raw) return DEFAULT_DAILY_LIMIT_PER_IP;
+  const parsed = Number.parseInt(raw, 10);
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return DEFAULT_DAILY_LIMIT_PER_IP;
+}
+
+function getWibDayWindow(nowMs = Date.now()): {
+  dayKey: string;
+  resetAt: string;
+  maxAgeSeconds: number;
+} {
+  const wibDate = new Date(nowMs + WIB_OFFSET_MS);
+  const year = wibDate.getUTCFullYear();
+  const month = wibDate.getUTCMonth();
+  const day = wibDate.getUTCDate();
+  const dayKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const nextMidnightWibMs = Date.UTC(year, month, day + 1) - WIB_OFFSET_MS;
+  const maxAgeSeconds = Math.max(60, Math.ceil((nextMidnightWibMs - nowMs) / 1000));
+  return {
+    dayKey,
+    resetAt: new Date(nextMidnightWibMs).toISOString(),
+    maxAgeSeconds,
+  };
+}
+
+function getClientIp(request: Request): string {
+  const candidates = [
+    request.headers.get("x-vercel-forwarded-for"),
+    request.headers.get("cf-connecting-ip"),
+    request.headers.get("x-real-ip"),
+    request.headers.get("x-forwarded-for"),
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const first = raw.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return "unknown";
+}
+
+function getQuotaSigningSecret(keys: string[]): string {
+  const explicit = process.env["NETFLIX_QUOTA_SECRET"]?.trim();
+  if (explicit) return explicit;
+  if (keys.length > 0) {
+    return createHmac("sha256", "amprem-netflix-quota-v1").update(keys.join("|")).digest("hex");
+  }
+  return "amprem-netflix-quota-default";
+}
+
+function parseCookieValue(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const eqIndex = part.indexOf("=");
+    if (eqIndex <= 0) continue;
+    const key = part.slice(0, eqIndex).trim();
+    if (key === name) {
+      return decodeURIComponent(part.slice(eqIndex + 1).trim());
+    }
+  }
+  return null;
+}
+
+function readSignedQuotaCount(request: Request, dayKey: string, secret: string): number {
+  const raw = parseCookieValue(request.headers.get("cookie"), USER_QUOTA_COOKIE_NAME);
+  if (!raw) return 0;
+  const parts = raw.split(".");
+  if (parts.length !== 3) return 0;
+  const [cookieDayKey, rawCount, sigHex] = parts;
+  if (!cookieDayKey || !rawCount || !sigHex || cookieDayKey !== dayKey) return 0;
+
+  const expectedHex = createHmac("sha256", secret)
+    .update(`${cookieDayKey}.${rawCount}`)
+    .digest("hex");
+  const actualBuf = Buffer.from(sigHex, "utf8");
+  const expectedBuf = Buffer.from(expectedHex, "utf8");
+  if (actualBuf.length !== expectedBuf.length || !timingSafeEqual(actualBuf, expectedBuf)) {
+    return 0;
+  }
+
+  const parsedCount = Number.parseInt(rawCount, 10);
+  return Number.isFinite(parsedCount) && parsedCount >= 0 ? parsedCount : 0;
+}
+
+function buildSignedQuotaCookie(
+  request: Request,
+  dayKey: string,
+  count: number,
+  maxAgeSeconds: number,
+  secret: string,
+): string {
+  const payload = `${dayKey}.${count}`;
+  const sigHex = createHmac("sha256", secret).update(payload).digest("hex");
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const isHttps = forwardedProto === "https" || request.url.startsWith("https://");
+  const secureFlag = isHttps ? "; Secure" : "";
+  return `${USER_QUOTA_COOKIE_NAME}=${encodeURIComponent(`${payload}.${sigHex}`)}; Path=/api/netflix; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secureFlag}`;
+}
+
+function pruneOldIpBuckets(dayKey: string): void {
+  if (userDailyBuckets.size <= MAX_IP_BUCKETS) return;
+  for (const [ip, record] of userDailyBuckets.entries()) {
+    if (record.dayKey !== dayKey) {
+      userDailyBuckets.delete(ip);
+    }
+  }
+}
+
+function getIpUsedCount(ip: string, dayKey: string): number {
+  const record = userDailyBuckets.get(ip);
+  return record && record.dayKey === dayKey ? record.count : 0;
+}
+
+function makeUserQuota(used: number, limit: number, dayKey: string, resetAt: string): NetflixUserQuota {
+  const safeUsed = Math.max(0, used);
+  return {
+    used: safeUsed,
+    limit,
+    remaining: Math.max(0, limit - safeUsed),
+    resetAt,
+    resetLabel: "00:00 WIB",
+    dayKey,
+  };
+}
 
 function getApiUrl(): string {
   const raw = process.env["THERESAV_NETFLIX_API_URL"]?.trim();
@@ -348,13 +483,9 @@ function splitKeys(raw: string | undefined): string[] {
 function getApiKeys(): string[] {
   const collected: string[] = [];
 
-  // 1. Pool utama: THERESAV_API_KEYS (pisahkan koma, titik koma, atau baris baru)
   collected.push(...splitKeys(process.env["THERESAV_API_KEYS"]));
-
-  // 2. Fallback / kompatibel mundur: THERESAV_API_KEY (tunggal atau banyak)
   collected.push(...splitKeys(process.env["THERESAV_API_KEY"]));
 
-  // 3. Fallback bernomor: THERESAV_API_KEY_1, THERESAV_API_KEY_2, dst.
   const numberedEntries = Object.entries(process.env)
     .map(([name, value]) => {
       const match = /^THERESAV_API_KEY_(\d+)$/.exec(name);
@@ -479,23 +610,35 @@ function mapErrorMessage(status: number, body?: Partial<NetflixApiResponse>): st
   return `Permintaan gagal dengan status HTTP ${status}.`;
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store, max-age=0",
-    },
-  });
+function jsonResponse(body: unknown, status = 200, setCookie?: string): Response {
+  const headers: Record<string, string> = {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store, max-age=0",
+  };
+  if (setCookie) {
+    headers["set-cookie"] = setCookie;
+  }
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
 export const Route = createFileRoute("/api/netflix")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: async ({ request }) => {
         const apiUrl = getApiUrl();
         const keys = getApiKeys();
         const fallbackEnabled = isFallbackEnabled();
+        const limit = getDailyLimitPerIp();
+        const { dayKey, resetAt } = getWibDayWindow();
+        const ip = getClientIp(request);
+        const secret = getQuotaSigningSecret(keys);
+
+        pruneOldIpBuckets(dayKey);
+        const used = Math.max(
+          getIpUsedCount(ip, dayKey),
+          readSignedQuotaCount(request, dayKey, secret),
+        );
+
         return jsonResponse({
           configured: keys.length > 0 || fallbackEnabled,
           endpointHost: getEndpointHost(apiUrl),
@@ -503,12 +646,69 @@ export const Route = createFileRoute("/api/netflix")({
           fallbackEnabled,
           fallbackHost: getEndpointHost(getFallbackBaseUrl().baseUrl),
           defaultCountry: DEFAULT_COUNTRY,
+          userQuota: makeUserQuota(used, limit, dayKey, resetAt),
         });
       },
       POST: async ({ request }) => {
         const keys = getApiKeys();
         const totalKeys = keys.length;
         const fallbackEnabled = isFallbackEnabled();
+        const limit = getDailyLimitPerIp();
+        const { dayKey, resetAt, maxAgeSeconds } = getWibDayWindow();
+        const ip = getClientIp(request);
+        const secret = getQuotaSigningSecret(keys);
+
+        pruneOldIpBuckets(dayKey);
+        const ipUsed = getIpUsedCount(ip, dayKey);
+        const cookieUsed = readSignedQuotaCount(request, dayKey, secret);
+        const currentUsed = Math.max(ipUsed, cookieUsed);
+        const inFlight = inFlightByIp.get(ip) ?? 0;
+
+        if (currentUsed >= limit) {
+          const syncedCookie =
+            ipUsed > cookieUsed
+              ? buildSignedQuotaCookie(request, dayKey, currentUsed, maxAgeSeconds, secret)
+              : undefined;
+          return jsonResponse(
+            {
+              ok: false,
+              source: "server",
+              totalKeys,
+              userQuota: makeUserQuota(currentUsed, limit, dayKey, resetAt),
+              error: `Batas pengambilan link Netflix Prem kamu hari ini sudah tercapai (${limit}/${limit}). Coba lagi setelah reset pukul 00:00 WIB.`,
+            },
+            429,
+            syncedCookie,
+          );
+        }
+
+        if (currentUsed + inFlight >= limit) {
+          return jsonResponse(
+            {
+              ok: false,
+              source: "server",
+              totalKeys,
+              userQuota: makeUserQuota(currentUsed, limit, dayKey, resetAt),
+              error:
+                "Permintaan sebelumnya masih diproses. Tunggu sebentar sebelum mengambil link lagi.",
+            },
+            429,
+          );
+        }
+
+        if (totalKeys === 0 && !fallbackEnabled) {
+          return jsonResponse(
+            {
+              ok: false,
+              source: "server",
+              totalKeys: 0,
+              userQuota: makeUserQuota(currentUsed, limit, dayKey, resetAt),
+              error:
+                "API key belum diatur. Tambahkan THERESAV_API_KEYS (atau THERESAV_API_KEY) di Environment Variables Vercel.",
+            },
+            400,
+          );
+        }
 
         let requestedCountry = DEFAULT_COUNTRY;
         try {
@@ -521,6 +721,34 @@ export const Route = createFileRoute("/api/netflix")({
           requestedCountry = DEFAULT_COUNTRY;
         }
 
+        // Reservasi slot sementara agar klik ganda / request paralel tidak menembus batas 5x/hari.
+        inFlightByIp.set(ip, inFlight + 1);
+        const releaseReservation = () => {
+          const remainingInFlight = (inFlightByIp.get(ip) ?? 1) - 1;
+          if (remainingInFlight <= 0) {
+            inFlightByIp.delete(ip);
+          } else {
+            inFlightByIp.set(ip, remainingInFlight);
+          }
+        };
+
+        const commitSuccessQuota = () => {
+          const latestIpUsed = getIpUsedCount(ip, dayKey);
+          const nextUsed = Math.max(latestIpUsed, cookieUsed) + 1;
+          userDailyBuckets.set(ip, { dayKey, count: nextUsed });
+          const quotaCookie = buildSignedQuotaCookie(
+            request,
+            dayKey,
+            nextUsed,
+            maxAgeSeconds,
+            secret,
+          );
+          return {
+            userQuota: makeUserQuota(nextUsed, limit, dayKey, resetAt),
+            quotaCookie,
+          };
+        };
+
         let rotatedAttempts = 0;
         let lastKeyIndex = 0;
         let lastLimitStatus = 429;
@@ -528,173 +756,212 @@ export const Route = createFileRoute("/api/netflix")({
         let lastLimitError = "";
         let primaryFailure: PrimaryFailure | null = null;
 
-        if (totalKeys === 0) {
-          primaryFailure = {
-            status: 400,
-            error:
-              "API key belum diatur. Tambahkan THERESAV_API_KEYS (atau THERESAV_API_KEY) di Environment Variables Vercel.",
-          };
-        } else {
-          const targetUrl = new URL(getApiUrl());
-          targetUrl.searchParams.set("country", requestedCountry);
+        try {
+          if (totalKeys === 0) {
+            primaryFailure = {
+              status: 400,
+              error:
+                "API key belum diatur. Tambahkan THERESAV_API_KEYS (atau THERESAV_API_KEY) di Environment Variables Vercel.",
+            };
+          } else {
+            const targetUrl = new URL(getApiUrl());
+            targetUrl.searchParams.set("country", requestedCountry);
 
-          const candidateIndices = getOrderedCandidateIndices(keys, Date.now());
-          const upstreamTimeoutMs = getUpstreamTimeoutMs();
-          const timeoutSec = Math.round(upstreamTimeoutMs / 1000);
-          const deadline = Date.now() + upstreamTimeoutMs;
-          lastKeyIndex = candidateIndices[0] ?? 0;
+            const candidateIndices = getOrderedCandidateIndices(keys, Date.now());
+            const upstreamTimeoutMs = getUpstreamTimeoutMs();
+            const timeoutSec = Math.round(upstreamTimeoutMs / 1000);
+            const deadline = Date.now() + upstreamTimeoutMs;
+            lastKeyIndex = candidateIndices[0] ?? 0;
 
-          for (let attempt = 0; attempt < candidateIndices.length; attempt++) {
-            const remainingMs = deadline - Date.now();
-            if (remainingMs < 1_000) {
-              primaryFailure = {
-                status: 504,
-                error: `Koneksi ke server API melebihi batas waktu (${timeoutSec} detik).`,
-              };
-              break;
+            for (let attempt = 0; attempt < candidateIndices.length; attempt++) {
+              const remainingMs = deadline - Date.now();
+              if (remainingMs < 1_000) {
+                primaryFailure = {
+                  status: 504,
+                  keySlot: lastKeyIndex + 1,
+                  error: `Koneksi ke server API melebihi batas waktu (${timeoutSec} detik).`,
+                };
+                break;
+              }
+
+              const keyIndex = candidateIndices[attempt]!;
+              const apiKey = keys[keyIndex]!;
+              lastKeyIndex = keyIndex;
+
+              try {
+                const upstream = await fetch(targetUrl.toString(), {
+                  method: "GET",
+                  headers: {
+                    "x-api-key": apiKey,
+                    Accept: "application/json",
+                  },
+                  signal: AbortSignal.timeout(remainingMs),
+                });
+
+                const rawText = await upstream.text();
+                let parsed: NetflixApiResponse | null = null;
+
+                if (rawText) {
+                  try {
+                    parsed = JSON.parse(rawText) as NetflixApiResponse;
+                  } catch {
+                    parsed = null;
+                  }
+                }
+
+                if (!upstream.ok) {
+                  if (isRateLimitOrQuotaError(upstream.status, parsed)) {
+                    const cooldownMs = parseCooldownMs(upstream.headers.get("retry-after"), parsed);
+                    keyCooldowns.set(apiKey, Date.now() + cooldownMs);
+                    currentKeyIndex = (keyIndex + 1) % totalKeys;
+                    rotatedAttempts += 1;
+                    lastLimitStatus =
+                      upstream.status >= 400 && upstream.status < 600 ? upstream.status : 429;
+                    lastLimitData = parsed ?? undefined;
+                    lastLimitError = mapErrorMessage(upstream.status, parsed ?? undefined);
+                    continue;
+                  }
+
+                  currentKeyIndex = keyIndex;
+                  primaryFailure = {
+                    status: upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502,
+                    keySlot: keyIndex + 1,
+                    error: mapErrorMessage(upstream.status, parsed ?? undefined),
+                    ...(parsed ? { data: parsed } : {}),
+                  };
+                  break;
+                }
+
+                if (!parsed || typeof parsed !== "object") {
+                  currentKeyIndex = keyIndex;
+                  primaryFailure = {
+                    status: 502,
+                    keySlot: keyIndex + 1,
+                    error: "Respons dari API bukan format JSON yang valid.",
+                  };
+                  break;
+                }
+
+                if (parsed.status === false || parsed.result?.ok === false) {
+                  if (isRateLimitOrQuotaError(upstream.status, parsed)) {
+                    const cooldownMs = parseCooldownMs(upstream.headers.get("retry-after"), parsed);
+                    keyCooldowns.set(apiKey, Date.now() + cooldownMs);
+                    currentKeyIndex = (keyIndex + 1) % totalKeys;
+                    rotatedAttempts += 1;
+                    lastLimitStatus = 429;
+                    lastLimitData = parsed;
+                    lastLimitError = mapErrorMessage(upstream.status, parsed);
+                    continue;
+                  }
+
+                  currentKeyIndex = keyIndex;
+                  primaryFailure = {
+                    status: 422,
+                    keySlot: keyIndex + 1,
+                    error: mapErrorMessage(upstream.status, parsed),
+                    data: parsed,
+                  };
+                  break;
+                }
+
+                if (typeof parsed.usage?.remaining === "number" && parsed.usage.remaining <= 0) {
+                  keyCooldowns.set(apiKey, Date.now() + QUOTA_COOLDOWN_MS);
+                  currentKeyIndex = (keyIndex + 1) % totalKeys;
+                } else {
+                  currentKeyIndex = keyIndex;
+                }
+
+                const { userQuota, quotaCookie } = commitSuccessQuota();
+
+                return jsonResponse(
+                  {
+                    ok: true,
+                    upstreamStatus: upstream.status,
+                    source: "server",
+                    fallbackUsed: false,
+                    requestedCountry,
+                    keySlot: keyIndex + 1,
+                    totalKeys,
+                    rotatedAttempts,
+                    userQuota,
+                    data: parsed,
+                  },
+                  200,
+                  quotaCookie,
+                );
+              } catch (err) {
+                const isTimeout =
+                  err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+
+                currentKeyIndex = keyIndex;
+                primaryFailure = {
+                  status: isTimeout ? 504 : 502,
+                  keySlot: keyIndex + 1,
+                  error: isTimeout
+                    ? `Koneksi ke server API melebihi batas waktu (${timeoutSec} detik).`
+                    : "Gagal terhubung ke server API.",
+                };
+                break;
+              }
             }
 
-            const keyIndex = candidateIndices[attempt]!;
-            const apiKey = keys[keyIndex]!;
-            lastKeyIndex = keyIndex;
+            if (!primaryFailure) {
+              const allLimitedError =
+                totalKeys > 1
+                  ? `Semua API key (${totalKeys} key) sedang mencapai batas/limit (429).`
+                  : lastLimitError || mapErrorMessage(429);
 
-            try {
-              const upstream = await fetch(targetUrl.toString(), {
-                method: "GET",
-                headers: {
-                  "x-api-key": apiKey,
-                  Accept: "application/json",
+              primaryFailure = {
+                status: lastLimitStatus,
+                keySlot: lastKeyIndex + 1,
+                error: allLimitedError,
+                ...(lastLimitData ? { data: lastLimitData } : {}),
+              };
+            }
+          }
+
+          if (fallbackEnabled) {
+            const fallbackResult = await fetchFallbackToken(primaryFailure.data?.usage);
+            if (fallbackResult.ok) {
+              const { userQuota, quotaCookie } = commitSuccessQuota();
+
+              return jsonResponse(
+                {
+                  ok: true,
+                  upstreamStatus: fallbackResult.status,
+                  source: "server",
+                  fallbackUsed: true,
+                  fallbackProvider: fallbackResult.host,
+                  fallbackReason: primaryFailure.error,
+                  requestedCountry,
+                  ...(primaryFailure.keySlot ? { keySlot: primaryFailure.keySlot } : {}),
+                  totalKeys,
+                  rotatedAttempts,
+                  userQuota,
+                  data: fallbackResult.data,
                 },
-                signal: AbortSignal.timeout(remainingMs),
-              });
+                200,
+                quotaCookie,
+              );
+            }
 
-              const rawText = await upstream.text();
-              let parsed: NetflixApiResponse | null = null;
-
-              if (rawText) {
-                try {
-                  parsed = JSON.parse(rawText) as NetflixApiResponse;
-                } catch {
-                  parsed = null;
-                }
-              }
-
-              if (!upstream.ok) {
-                if (isRateLimitOrQuotaError(upstream.status, parsed)) {
-                  const cooldownMs = parseCooldownMs(upstream.headers.get("retry-after"), parsed);
-                  keyCooldowns.set(apiKey, Date.now() + cooldownMs);
-                  currentKeyIndex = (keyIndex + 1) % totalKeys;
-                  rotatedAttempts += 1;
-                  lastLimitStatus =
-                    upstream.status >= 400 && upstream.status < 600 ? upstream.status : 429;
-                  lastLimitData = parsed ?? undefined;
-                  lastLimitError = mapErrorMessage(upstream.status, parsed ?? undefined);
-                  continue;
-                }
-
-                currentKeyIndex = keyIndex;
-                primaryFailure = {
-                  status: upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502,
-                  error: mapErrorMessage(upstream.status, parsed ?? undefined),
-                  ...(parsed ? { data: parsed } : {}),
-                };
-                break;
-              }
-
-              if (!parsed || typeof parsed !== "object") {
-                currentKeyIndex = keyIndex;
-                primaryFailure = {
-                  status: 502,
-                  error: "Respons dari API bukan format JSON yang valid.",
-                };
-                break;
-              }
-
-              if (parsed.status === false || parsed.result?.ok === false) {
-                if (isRateLimitOrQuotaError(upstream.status, parsed)) {
-                  const cooldownMs = parseCooldownMs(upstream.headers.get("retry-after"), parsed);
-                  keyCooldowns.set(apiKey, Date.now() + cooldownMs);
-                  currentKeyIndex = (keyIndex + 1) % totalKeys;
-                  rotatedAttempts += 1;
-                  lastLimitStatus = 429;
-                  lastLimitData = parsed;
-                  lastLimitError = mapErrorMessage(upstream.status, parsed);
-                  continue;
-                }
-
-                currentKeyIndex = keyIndex;
-                primaryFailure = {
-                  status: 422,
-                  error: mapErrorMessage(upstream.status, parsed),
-                  data: parsed,
-                };
-                break;
-              }
-
-              if (typeof parsed.usage?.remaining === "number" && parsed.usage.remaining <= 0) {
-                keyCooldowns.set(apiKey, Date.now() + QUOTA_COOLDOWN_MS);
-                currentKeyIndex = (keyIndex + 1) % totalKeys;
-              } else {
-                currentKeyIndex = keyIndex;
-              }
-
-              return jsonResponse({
-                ok: true,
-                upstreamStatus: upstream.status,
+            return jsonResponse(
+              {
+                ok: false,
+                upstreamStatus: primaryFailure.status,
                 source: "server",
-                fallbackUsed: false,
+                fallbackUsed: true,
+                fallbackProvider: fallbackResult.host,
                 requestedCountry,
-                keySlot: keyIndex + 1,
+                ...(primaryFailure.keySlot ? { keySlot: primaryFailure.keySlot } : {}),
                 totalKeys,
                 rotatedAttempts,
-                data: parsed,
-              });
-            } catch (err) {
-              const isTimeout =
-                err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
-
-              currentKeyIndex = keyIndex;
-              primaryFailure = {
-                status: isTimeout ? 504 : 502,
-                error: isTimeout
-                  ? `Koneksi ke server API melebihi batas waktu (${timeoutSec} detik).`
-                  : "Gagal terhubung ke server API.",
-              };
-              break;
-            }
-          }
-
-          if (!primaryFailure) {
-            const allLimitedError =
-              totalKeys > 1
-                ? `Semua API key (${totalKeys} key) sedang mencapai batas/limit (429).`
-                : lastLimitError || mapErrorMessage(429);
-
-            primaryFailure = {
-              status: lastLimitStatus,
-              error: allLimitedError,
-              ...(lastLimitData ? { data: lastLimitData } : {}),
-            };
-          }
-        }
-
-        // Jalankan fallback scraper saat API utama gagal / semua key limit / key kosong
-        if (fallbackEnabled) {
-          const fallbackResult = await fetchFallbackToken(primaryFailure.data?.usage);
-          if (fallbackResult.ok) {
-            return jsonResponse({
-              ok: true,
-              upstreamStatus: fallbackResult.status,
-              source: "server",
-              fallbackUsed: true,
-              fallbackProvider: fallbackResult.host,
-              fallbackReason: primaryFailure.error,
-              requestedCountry,
-              ...(totalKeys > 0 ? { keySlot: lastKeyIndex + 1 } : {}),
-              totalKeys,
-              rotatedAttempts,
-              data: fallbackResult.data,
-            });
+                userQuota: makeUserQuota(currentUsed, limit, dayKey, resetAt),
+                error: `${primaryFailure.error} Fallback (${fallbackResult.host}) juga gagal: ${fallbackResult.error}`,
+                ...(primaryFailure.data ? { data: primaryFailure.data } : {}),
+              },
+              totalKeys === 0 ? 502 : primaryFailure.status,
+            );
           }
 
           return jsonResponse(
@@ -702,33 +969,19 @@ export const Route = createFileRoute("/api/netflix")({
               ok: false,
               upstreamStatus: primaryFailure.status,
               source: "server",
-              fallbackUsed: true,
-              fallbackProvider: fallbackResult.host,
               requestedCountry,
-              ...(totalKeys > 0 ? { keySlot: lastKeyIndex + 1 } : {}),
+              ...(primaryFailure.keySlot ? { keySlot: primaryFailure.keySlot } : {}),
               totalKeys,
               rotatedAttempts,
-              error: `${primaryFailure.error} Fallback (${fallbackResult.host}) juga gagal: ${fallbackResult.error}`,
+              userQuota: makeUserQuota(currentUsed, limit, dayKey, resetAt),
+              error: primaryFailure.error,
               ...(primaryFailure.data ? { data: primaryFailure.data } : {}),
             },
-            totalKeys === 0 ? 502 : primaryFailure.status,
+            primaryFailure.status,
           );
+        } finally {
+          releaseReservation();
         }
-
-        return jsonResponse(
-          {
-            ok: false,
-            upstreamStatus: primaryFailure.status,
-            source: "server",
-            requestedCountry,
-            ...(totalKeys > 0 ? { keySlot: lastKeyIndex + 1 } : {}),
-            totalKeys,
-            rotatedAttempts,
-            error: primaryFailure.error,
-            ...(primaryFailure.data ? { data: primaryFailure.data } : {}),
-          },
-          primaryFailure.status,
-        );
       },
     },
   },
