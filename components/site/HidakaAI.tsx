@@ -9,13 +9,14 @@ const STORAGE_KEY = "hidaka_ai_chat_history";
 const INITIAL_MESSAGE: ChatMessage = {
   role: "assistant",
   content:
-    "Halo, saya Hidaka AI. Jika kamu mengalami kendala saat proses aktivasi — terutama setelah mengirim tautan email — silakan tanyakan di sini untuk panduan langkah demi langkah.",
+    "Halo, saya Hidaka AI. Saya bisa bantu soal aktivasi Alight Motion Premium, Viu Premium, Netflix, atau fitur lain di website ini — tanyakan aja di sini.",
 };
 
 const SUGGESTIONS = [
   "Abis kirim link, terus ngapain?",
   "Emailnya nggak ketemu, gimana?",
   "Link-nya udah expired",
+  "Viu/Netflix di sini gimana caranya?",
 ];
 
 function renderContent(content: string) {
@@ -148,7 +149,7 @@ export function HidakaAI() {
                 <div>
                   <h4 className="text-sm font-semibold leading-none text-foreground">Hidaka AI</h4>
                   <p className="mt-1 font-mono text-[10px] text-muted-foreground">
-                    Asisten Panduan Aktivasi
+                    Asisten Hidaka · Semua Fitur Website
                   </p>
                 </div>
               </div>
