@@ -44,11 +44,23 @@ export interface NetflixHistoryItem {
   data: NetflixApiResponse;
 }
 
+export interface NetflixUserQuota {
+  used: number;
+  limit: number;
+  remaining: number;
+  resetAt: string;
+  resetLabel: string;
+  dayKey: string;
+}
+
 export interface NetflixProxyConfigResponse {
   configured: boolean;
   endpointHost: string;
   keyCount: number;
+  fallbackEnabled?: boolean;
+  fallbackHost?: string;
   defaultCountry: string;
+  userQuota?: NetflixUserQuota;
 }
 
 export interface NetflixProxyFetchResponse {
@@ -61,4 +73,8 @@ export interface NetflixProxyFetchResponse {
   keySlot?: number;
   totalKeys?: number;
   rotatedAttempts?: number;
+  fallbackUsed?: boolean;
+  fallbackProvider?: string;
+  fallbackReason?: string;
+  userQuota?: NetflixUserQuota;
 }
