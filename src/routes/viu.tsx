@@ -28,8 +28,8 @@ const sideNotes = [
   },
   {
     icon: "fa-solid fa-gauge-high",
-    title: "Batas 2 Akun / Hari",
-    desc: "Setiap pengguna/IP dibatasi maksimal 2 pengambilan akun Viu Premium per hari (reset 00:00 WIB). Kuota hanya berkurang saat pengambilan berhasil.",
+    title: "Batas 5 Akun / Hari",
+    desc: "Setiap pengguna/IP dibatasi maksimal 5 pengambilan akun Viu Premium per hari (reset 00:00 WIB). Kuota hanya berkurang saat pengambilan berhasil.",
   },
   {
     icon: "fa-solid fa-box-archive",
