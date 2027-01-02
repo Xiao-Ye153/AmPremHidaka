@@ -11,6 +11,7 @@ import type {
   NetflixProxyConfigResponse,
   NetflixProxyFetchResponse,
   NetflixUsage,
+  NetflixUserQuota,
 } from "@/lib/netflix-types";
 
 const HISTORY_STORAGE_KEY = "amprem_netflix_history_v1";
@@ -185,6 +186,7 @@ export function NetflixWorkspace() {
   const [activeItem, setActiveItem] = useState<NetflixHistoryItem | null>(null);
   const [history, setHistory] = useState<NetflixHistoryItem[]>([]);
   const [lastUsage, setLastUsage] = useState<NetflixUsage | null>(null);
+  const [userQuota, setUserQuota] = useState<NetflixUserQuota | null>(null);
 
   const [showJson, setShowJson] = useState(false);
   const [showSensitive, setShowSensitive] = useState(false);
@@ -222,6 +224,9 @@ export function NetflixWorkspace() {
           setConfigError(false);
           if (data.defaultCountry) {
             setCountry(data.defaultCountry);
+          }
+          if (data.userQuota) {
+            setUserQuota(data.userQuota);
           }
         }
       })
@@ -303,6 +308,9 @@ export function NetflixWorkspace() {
       if (payload.data?.usage && typeof payload.data.usage.limit === "number") {
         setLastUsage(payload.data.usage);
       }
+      if (payload.userQuota) {
+        setUserQuota(payload.userQuota);
+      }
 
       if (!res.ok || !payload.ok || !payload.data) {
         const message = payload.error || "Gagal mengambil link Netflix dari server API.";
@@ -359,7 +367,18 @@ export function NetflixWorkspace() {
     return Math.min(100, Math.max(0, (lastUsage.used / lastUsage.limit) * 100));
   }, [lastUsage]);
 
+  // NB: "lastUsage"/"isQuotaEmpty" di atas itu kuota milik API upstream (theresav.com),
+  // BUKAN jatah 5x/hari per-pengguna kita sendiri — makanya ditampilkan terpisah di
+  // bawah sebagai "Upstream API Quota Scrubber". Jatah harian per-pengguna yang betulan
+  // dipakai buat kunci tombol ada di "userQuota"/"isUserQuotaEmpty" di bawah ini.
   const isQuotaEmpty = lastUsage !== null && lastUsage.remaining <= 0;
+
+  const userQuotaPercent = useMemo(() => {
+    if (!userQuota || userQuota.limit <= 0) return 0;
+    return Math.min(100, Math.max(0, (userQuota.used / userQuota.limit) * 100));
+  }, [userQuota]);
+
+  const isUserQuotaEmpty = userQuota !== null && userQuota.remaining <= 0;
 
   const statusLabel = config?.configured
     ? config.keyCount > 1
@@ -468,13 +487,20 @@ export function NetflixWorkspace() {
                 type="button"
                 id="btn-nf-fetch"
                 onClick={handleFetchLink}
-                disabled={loading}
+                disabled={loading || isUserQuotaEmpty}
                 className="nf-btn-red inline-flex h-11 cursor-pointer items-center justify-center gap-2.5 rounded-xl px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {loading ? (
                   <>
                     <i className="fa-solid fa-circle-notch fa-spin text-xs" aria-hidden="true" />
                     <span>Menyiapkan link... (±15–45 dtk)</span>
+                  </>
+                ) : isUserQuotaEmpty && userQuota ? (
+                  <>
+                    <i className="fa-solid fa-lock text-xs" aria-hidden="true" />
+                    <span>
+                      Batas Tercapai ({userQuota.used}/{userQuota.limit})
+                    </span>
                   </>
                 ) : (
                   <>
@@ -519,6 +545,48 @@ export function NetflixWorkspace() {
               </span>
             </div>
           </div>
+
+          {/* Per-User Daily Quota Bar */}
+          {userQuota && (
+            <div className="mt-5 min-w-0 border-t border-border pt-4" id="nf-user-quota">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  <i className="fa-solid fa-user-shield text-[10px]" aria-hidden="true" />
+                  <span>JATAH KAMU HARI INI</span>
+                </span>
+                <span className="tabular-nums text-foreground">
+                  {userQuota.used}/{userQuota.limit} terpakai ·{" "}
+                  <strong className={isUserQuotaEmpty ? "text-destructive" : "text-foreground"}>
+                    sisa {userQuota.remaining}
+                  </strong>{" "}
+                  · reset {userQuota.resetLabel}
+                </span>
+              </div>
+
+              <div
+                className="relative mt-2.5 h-2 w-full rounded-full bg-surface ring-1 ring-border"
+                role="progressbar"
+                aria-valuenow={userQuota.used}
+                aria-valuemin={0}
+                aria-valuemax={userQuota.limit}
+                aria-label="Batas harian pengambilan link Netflix per pengguna"
+              >
+                <div
+                  className={`h-full rounded-full transition-[width] duration-500 ${
+                    isUserQuotaEmpty ? "bg-destructive" : "bg-[var(--nf-red)]"
+                  }`}
+                  style={{ width: `${userQuotaPercent}%` }}
+                />
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-foreground transition-[left] duration-500 ${
+                    isUserQuotaEmpty ? "bg-destructive" : "bg-[var(--nf-red)]"
+                  }`}
+                  style={{ left: `${userQuotaPercent}%` }}
+                />
+              </div>
+            </div>
+          )}
 
           {/* Upstream API Quota Scrubber */}
           {lastUsage && (
