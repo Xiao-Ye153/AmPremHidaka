@@ -1,9 +1,14 @@
 export interface ViuAccountResult {
   accountNumber?: number | string;
   planDuration?: string;
+  email?: string;
   password?: string;
   packageStatus?: string;
   phoneNumber?: string;
+  deviceId?: string;
+  isNew?: boolean;
+  saluran?: string;
+  source?: string;
   [key: string]: unknown;
 }
 
@@ -28,6 +33,8 @@ export interface ViuHistoryItem {
   source: "server" | "custom";
   keySlot?: number;
   totalKeys?: number;
+  fallbackUsed?: boolean;
+  fallbackProvider?: string;
   data: ViuApiResponse;
 }
 
@@ -44,6 +51,8 @@ export interface ViuProxyConfigResponse {
   configured: boolean;
   endpointHost: string;
   keyCount: number;
+  fallbackEnabled?: boolean;
+  fallbackHost?: string;
   userQuota?: ViuUserQuota;
 }
 
@@ -56,5 +65,8 @@ export interface ViuProxyFetchResponse {
   keySlot?: number;
   totalKeys?: number;
   rotatedAttempts?: number;
+  fallbackUsed?: boolean;
+  fallbackProvider?: string;
+  fallbackReason?: string;
   userQuota?: ViuUserQuota;
 }
