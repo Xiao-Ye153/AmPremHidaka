@@ -1,8 +1,97 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 
 import { Button } from "@/components/ui/button";
+import { sendMagicLink } from "@/lib/am-api.functions";
+import {
+  parseActionBlocks,
+  stripStreamingPreview,
+  type HidakaAction,
+} from "@/lib/hidaka-actions";
+import type { ViuProxyConfigResponse, ViuProxyFetchResponse } from "@/lib/viu-types";
+import type { NetflixProxyConfigResponse, NetflixProxyFetchResponse } from "@/lib/netflix-types";
 
-type ChatMessage = { role: "user" | "assistant"; content: string };
+type HidakaActionStatus = "pending" | "running" | "done" | "error" | "dismissed";
+
+type HidakaActionState = {
+  id: string;
+  action: HidakaAction;
+  status: HidakaActionStatus;
+  resultText?: string;
+};
+
+type ChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+  actions?: HidakaActionState[];
+};
+
+function generateId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+async function safeJsonFetch<T>(res: Response): Promise<T | null> {
+  try {
+    const rawText = await res.text();
+    if (!rawText) return null;
+    const parsed: unknown = JSON.parse(rawText);
+    return parsed && typeof parsed === "object" ? (parsed as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function formatViuResult(payload: ViuProxyFetchResponse | null, res: Response): string {
+  if (!payload) {
+    return res.status === 504
+      ? "Server kehabisan waktu (504) saat menunggu respons API Viu."
+      : `Gagal membaca respons dari /api/viu (HTTP ${res.status}).`;
+  }
+  if (!res.ok || !payload.ok || !payload.data?.result) {
+    return payload.error || "Gagal mengambil akun Viu dari server.";
+  }
+  const r = payload.data.result;
+  const lines = [
+    "Akun Viu Premium berhasil diambil:",
+    r.email ? `Email: ${r.email}` : null,
+    r.password ? `Password: ${r.password}` : null,
+    r.packageStatus ? `Paket: ${r.packageStatus}` : null,
+    payload.userQuota
+      ? `Sisa kuota hari ini: ${payload.userQuota.remaining}/${payload.userQuota.limit}`
+      : null,
+    "",
+    "Buka halaman /viu buat lihat detail & riwayat lengkap.",
+  ].filter((l): l is string => l !== null);
+  return lines.join("\n");
+}
+
+function formatNetflixResult(payload: NetflixProxyFetchResponse | null, res: Response): string {
+  if (!payload) {
+    return res.status === 504
+      ? "Server kehabisan waktu (504) saat menunggu respons API Netflix."
+      : `Gagal membaca respons dari /api/netflix (HTTP ${res.status}).`;
+  }
+  if (!res.ok || !payload.ok || !payload.data?.result) {
+    return payload.error || "Gagal mengambil link Netflix dari server.";
+  }
+  const links = payload.data.result.links ?? {};
+  const lines = [
+    `Link Netflix Premium (${payload.requestedCountry ?? "Indonesia"}) berhasil diambil:`,
+    links.browser ? `Browser: ${links.browser}` : null,
+    links.mobile ? `Mobile: ${links.mobile}` : null,
+    links.tv ? `Smart TV: ${links.tv}` : null,
+    payload.userQuota
+      ? `Sisa kuota hari ini: ${payload.userQuota.remaining}/${payload.userQuota.limit}`
+      : null,
+    "",
+    "Buka halaman /netflix buat lihat detail & riwayat lengkap.",
+  ].filter((l): l is string => l !== null);
+  return lines.join("\n");
+}
 
 const STORAGE_KEY = "hidaka_ai_chat_history";
 
@@ -29,6 +118,8 @@ function renderContent(content: string) {
 }
 
 export function HidakaAI() {
+  const navigate = useNavigate();
+  const sendMagicLinkFn = useServerFn(sendMagicLink);
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_MESSAGE]);
   const [input, setInput] = useState("");
@@ -94,10 +185,26 @@ export function HidakaAI() {
         if (done) break;
         const chunk = decoder.decode(value, { stream: true });
         full += chunk;
-        setStreamingText(full);
+        setStreamingText(stripStreamingPreview(full));
       }
 
-      setMessages((prev) => [...prev, { role: "assistant", content: full.trim() }]);
+      const { cleanText, actions } = parseActionBlocks(full);
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: cleanText || full.trim(),
+          ...(actions.length > 0
+            ? {
+                actions: actions.map((action) => ({
+                  id: generateId(),
+                  action,
+                  status: "pending" as const,
+                })),
+              }
+            : {}),
+        },
+      ]);
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -109,6 +216,114 @@ export function HidakaAI() {
     } finally {
       setIsLoading(false);
       setStreamingText("");
+    }
+  }
+
+  function updateActionState(messageIdx: number, actionId: string, patch: Partial<HidakaActionState>) {
+    setMessages((prev) =>
+      prev.map((msg, idx) => {
+        if (idx !== messageIdx || !msg.actions) return msg;
+        return {
+          ...msg,
+          actions: msg.actions.map((a) => (a.id === actionId ? { ...a, ...patch } : a)),
+        };
+      }),
+    );
+  }
+
+  function dismissAction(messageIdx: number, actionId: string) {
+    updateActionState(messageIdx, actionId, { status: "dismissed" });
+  }
+
+  async function executeAction(messageIdx: number, actionId: string, action: HidakaAction) {
+    updateActionState(messageIdx, actionId, { status: "running" });
+
+    try {
+      switch (action.type) {
+        case "navigate": {
+          // path sudah divalidasi ketat lewat whitelist [PETA HALAMAN WEBSITE] di
+          // src/lib/hidaka-actions.ts — aman dipakai walau bentuknya string dinamis.
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          void navigate({ to: action.path as any });
+          updateActionState(messageIdx, actionId, {
+            status: "done",
+            resultText: `Oke, membuka ${action.path}.`,
+          });
+          return;
+        }
+
+        case "fetch_viu": {
+          const res = await fetch("/api/viu", { method: "POST", cache: "no-store" });
+          const payload = await safeJsonFetch<ViuProxyFetchResponse>(res);
+          const ok = Boolean(payload?.ok);
+          updateActionState(messageIdx, actionId, {
+            status: ok ? "done" : "error",
+            resultText: formatViuResult(payload, res),
+          });
+          return;
+        }
+
+        case "fetch_netflix": {
+          const res = await fetch("/api/netflix", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ country: action.country ?? "Indonesia" }),
+            cache: "no-store",
+          });
+          const payload = await safeJsonFetch<NetflixProxyFetchResponse>(res);
+          const ok = Boolean(payload?.ok);
+          updateActionState(messageIdx, actionId, {
+            status: ok ? "done" : "error",
+            resultText: formatNetflixResult(payload, res),
+          });
+          return;
+        }
+
+        case "check_quota_viu": {
+          const res = await fetch("/api/viu", { cache: "no-store" });
+          const payload = await safeJsonFetch<ViuProxyConfigResponse>(res);
+          const q = payload?.userQuota;
+          updateActionState(messageIdx, actionId, {
+            status: q ? "done" : "error",
+            resultText: q
+              ? `Kuota Viu hari ini: ${q.used}/${q.limit} terpakai · sisa ${q.remaining} · reset ${q.resetLabel}.`
+              : "Gagal membaca kuota Viu saat ini.",
+          });
+          return;
+        }
+
+        case "check_quota_netflix": {
+          const res = await fetch("/api/netflix", { cache: "no-store" });
+          const payload = await safeJsonFetch<NetflixProxyConfigResponse>(res);
+          const q = payload?.userQuota;
+          updateActionState(messageIdx, actionId, {
+            status: q ? "done" : "error",
+            resultText: q
+              ? `Kuota Netflix hari ini: ${q.used}/${q.limit} terpakai · sisa ${q.remaining} · reset ${q.resetLabel}.`
+              : "Gagal membaca kuota Netflix saat ini.",
+          });
+          return;
+        }
+
+        case "start_activation": {
+          const result = await sendMagicLinkFn({ data: { email: action.email } });
+          updateActionState(messageIdx, actionId, {
+            status: result.ok ? "done" : "error",
+            resultText: result.ok
+              ? `Link aktivasi terkirim ke ${action.email}. Buka Gmail/email kamu, klik link-nya, lalu tempel link itu di sini lagi buat diverifikasi.`
+              : result.message || "Gagal mengirim link aktivasi.",
+          });
+          return;
+        }
+
+        default:
+          return;
+      }
+    } catch {
+      updateActionState(messageIdx, actionId, {
+        status: "error",
+        resultText: "Terjadi gangguan saat menjalankan aksi ini. Coba lagi sesaat lagi.",
+      });
     }
   }
 
@@ -179,14 +394,78 @@ export function HidakaAI() {
                   key={idx}
                   className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
                 >
-                  <div
-                    className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${
-                      msg.role === "user"
-                        ? "bg-primary text-primary-foreground"
-                        : "border border-border bg-surface text-foreground"
-                    }`}
-                  >
-                    {renderContent(msg.content)}
+                  <div className="flex max-w-[85%] min-w-0 flex-col gap-2">
+                    <div
+                      className={`rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                        msg.role === "user"
+                          ? "bg-primary text-primary-foreground"
+                          : "border border-border bg-surface text-foreground"
+                      }`}
+                    >
+                      {renderContent(msg.content)}
+                    </div>
+
+                    {msg.actions?.map((a) => (
+                      <div
+                        key={a.id}
+                        className="rounded-xl border border-border bg-card px-3 py-2.5 text-xs"
+                      >
+                        <div className="flex items-center gap-2 font-medium text-foreground">
+                          <i
+                            className={`fa-solid ${
+                              a.status === "done"
+                                ? "fa-circle-check text-success"
+                                : a.status === "error"
+                                  ? "fa-circle-exclamation text-destructive"
+                                  : a.status === "dismissed"
+                                    ? "fa-ban text-muted-foreground"
+                                    : "fa-bolt text-primary"
+                            } text-[11px]`}
+                            aria-hidden="true"
+                          />
+                          <span>{a.action.label}</span>
+                        </div>
+
+                        {a.status === "pending" && (
+                          <div className="mt-2 flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void executeAction(idx, a.id, a.action)}
+                              className="motion-press rounded-lg bg-primary px-3 py-1.5 text-[11px] font-semibold text-primary-foreground"
+                            >
+                              Konfirmasi
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => dismissAction(idx, a.id)}
+                              className="motion-press rounded-lg border border-border px-3 py-1.5 text-[11px] text-muted-foreground"
+                            >
+                              Batal
+                            </button>
+                          </div>
+                        )}
+
+                        {a.status === "running" && (
+                          <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
+                            <i
+                              className="fa-solid fa-circle-notch fa-spin text-primary"
+                              aria-hidden="true"
+                            />
+                            <span>Menjalankan...</span>
+                          </div>
+                        )}
+
+                        {(a.status === "done" || a.status === "error") && a.resultText && (
+                          <div className="mt-2 whitespace-pre-line text-[11px] text-muted-foreground">
+                            {a.resultText}
+                          </div>
+                        )}
+
+                        {a.status === "dismissed" && (
+                          <div className="mt-2 text-[11px] text-muted-foreground">Dibatalkan.</div>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 </div>
               ))}
