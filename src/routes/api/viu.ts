@@ -12,7 +12,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import type { ViuApiResponse, ViuUserQuota } from "@/lib/viu-types";
 
 const DEFAULT_API_URL = "https://api.theresav.com/api/premium/viu";
-const DEFAULT_DAILY_LIMIT_PER_IP = 2;
+const DEFAULT_DAILY_LIMIT_PER_IP = 5;
 const USER_QUOTA_COOKIE_NAME = "amprem_viu_quota";
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 const MAX_IP_BUCKETS = 500;
