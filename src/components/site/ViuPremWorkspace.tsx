@@ -15,6 +15,16 @@ import type {
 const HISTORY_STORAGE_KEY = "amprem_viu_history_v1";
 const MAX_HISTORY_ITEMS = 25;
 
+function isSafeHttpsUrl(raw: string | undefined): raw is string {
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 function formatPhoneDisplay(raw: string, spaced: boolean): string {
   if (!spaced) return raw;
   const digits = raw.replace(/\D/g, "");
@@ -44,6 +54,7 @@ function buildCopyAllText(data: ViuApiResponse): string {
   return [
     "Tiket Viu Premium",
     res.accountNumber !== undefined ? `No. Akun: #${res.accountNumber}` : null,
+    res.email ? `Email: ${res.email}` : null,
     res.phoneNumber ? `Nomor HP: ${res.phoneNumber}` : null,
     res.password ? `Password: ${res.password}` : null,
     res.planDuration ? `Durasi: ${res.planDuration}` : null,
@@ -63,7 +74,7 @@ function generateId(): string {
 const cinemaSteps = [
   { icon: "fa-solid fa-play", title: "Ambil Tiket", subtitle: "Klik tombol sekali" },
   { icon: "fa-solid fa-shield-halved", title: "Proxy Aman", subtitle: "Route /api/viu" },
-  { icon: "fa-solid fa-film", title: "Server API", subtitle: "Rotasi x-api-key" },
+  { icon: "fa-solid fa-film", title: "Server API", subtitle: "Rotasi & fallback" },
   { icon: "fa-solid fa-ticket", title: "Akun Siap", subtitle: "Salin & login Viu" },
 ];
 
@@ -162,7 +173,28 @@ export function ViuPremWorkspace() {
         cache: "no-store",
       });
 
-      const payload = (await res.json()) as ViuProxyFetchResponse;
+      const rawText = await res.text();
+      let payload: ViuProxyFetchResponse | null = null;
+      if (rawText) {
+        try {
+          const parsed = JSON.parse(rawText) as unknown;
+          if (parsed && typeof parsed === "object") {
+            payload = parsed as ViuProxyFetchResponse;
+          }
+        } catch {
+          payload = null;
+        }
+      }
+
+      if (!payload) {
+        const message =
+          res.status === 504
+            ? "Server hosting kehabisan waktu (504 Gateway Timeout) saat menunggu respons API."
+            : `Respons dari /api/viu bukan JSON yang valid (HTTP ${res.status}).`;
+        setErrorMsg(message);
+        toast.error(message);
+        return;
+      }
 
       if (payload.userQuota) {
         setUserQuota(payload.userQuota);
@@ -185,13 +217,17 @@ export function ViuPremWorkspace() {
         source: "server",
         ...(payload.keySlot ? { keySlot: payload.keySlot } : {}),
         ...(payload.totalKeys ? { totalKeys: payload.totalKeys } : {}),
+        ...(payload.fallbackUsed ? { fallbackUsed: true } : {}),
+        ...(payload.fallbackProvider ? { fallbackProvider: payload.fallbackProvider } : {}),
         data: payload.data,
       };
 
       setActiveItem(item);
       persistHistory([item, ...history].slice(0, MAX_HISTORY_ITEMS));
 
-      if (payload.rotatedAttempts && payload.rotatedAttempts > 0 && payload.keySlot) {
+      if (payload.fallbackUsed) {
+        toast.success(`Tiket Viu siap dari fallback (${payload.fallbackProvider || "interflazz"})`);
+      } else if (payload.rotatedAttempts && payload.rotatedAttempts > 0 && payload.keySlot) {
         const totalLabel = payload.totalKeys ? `/${payload.totalKeys}` : "";
         toast.success(`Tiket Viu siap (rotasi otomatis ke key #${payload.keySlot}${totalLabel})`);
       } else {
@@ -237,7 +273,11 @@ export function ViuPremWorkspace() {
   const statusLabel = config?.configured
     ? config.keyCount > 1
       ? `Key server siap (${config.keyCount} rotasi)`
-      : "Key server siap"
+      : config.keyCount === 1
+        ? "Key server siap"
+        : config.fallbackEnabled
+          ? "Mode fallback siap"
+          : "Key server siap"
     : configError
       ? "Gagal cek status"
       : config && !config.configured
@@ -251,17 +291,23 @@ export function ViuPremWorkspace() {
       : "bg-muted-foreground/50";
 
   const activeResult = activeItem?.data?.result;
+  const rawEmail = activeResult?.email ? String(activeResult.email) : "";
   const rawPhone = activeResult?.phoneNumber ? String(activeResult.phoneNumber) : "";
   const rawPassword = activeResult?.password ? String(activeResult.password) : "";
+  const saluranUrl = isSafeHttpsUrl(
+    typeof activeResult?.saluran === "string" ? activeResult.saluran : undefined,
+  )
+    ? String(activeResult?.saluran)
+    : null;
 
   return (
-    <div className="space-y-8">
+    <div className="w-full max-w-full min-w-0 space-y-8">
       {/* Control Strip + Playback Quota Scrubber */}
-      <div className="overflow-hidden rounded-2xl border border-foreground bg-card shadow-[6px_6px_0_0_var(--ink)]">
+      <div className="w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-foreground bg-card shadow-[6px_6px_0_0_var(--ink)]">
         <div className="viu-sprocket-bar" aria-hidden="true" />
 
-        <div className="p-5 sm:p-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 p-5 sm:p-6">
+          <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
@@ -316,7 +362,7 @@ export function ViuPremWorkspace() {
 
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-foreground">
-                <span className={`h-2 w-2 rounded-full ${statusTone}`} aria-hidden="true" />
+                <span className={`h-2 w-2 shrink-0 rounded-full ${statusTone}`} aria-hidden="true" />
                 <span>{statusLabel}</span>
               </span>
             </div>
@@ -324,7 +370,7 @@ export function ViuPremWorkspace() {
 
           {/* Per-User Daily Quota Bar */}
           {userQuota && (
-            <div className="mt-5 border-t border-border pt-4" id="viu-user-quota">
+            <div className="mt-5 min-w-0 border-t border-border pt-4" id="viu-user-quota">
               <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
                 <span className="flex items-center gap-2 text-muted-foreground">
                   <i className="fa-solid fa-user-shield text-[10px]" aria-hidden="true" />
@@ -366,7 +412,7 @@ export function ViuPremWorkspace() {
 
           {/* Playback Scrubber Quota Bar (Upstream API) */}
           {lastUsage && (
-            <div className="mt-5 border-t border-border pt-4" id="viu-quota-scrubber">
+            <div className="mt-5 min-w-0 border-t border-border pt-4" id="viu-quota-scrubber">
               <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
                 <span className="flex items-center gap-2 text-muted-foreground">
                   <i className="fa-solid fa-film text-[10px]" aria-hidden="true" />
@@ -412,15 +458,17 @@ export function ViuPremWorkspace() {
         <div
           role="alert"
           id="viu-error-banner"
-          className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3.5 text-sm text-foreground"
+          className="flex w-full min-w-0 items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3.5 text-sm text-foreground"
         >
           <i
-            className="fa-solid fa-circle-exclamation mt-0.5 text-destructive"
+            className="fa-solid fa-circle-exclamation mt-0.5 shrink-0 text-destructive"
             aria-hidden="true"
           />
-          <div>
+          <div className="min-w-0">
             <p className="font-semibold">Permintaan gagal</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{errorMsg}</p>
+            <p className="mt-0.5 break-words text-xs leading-relaxed text-muted-foreground">
+              {errorMsg}
+            </p>
           </div>
         </div>
       )}
@@ -429,11 +477,11 @@ export function ViuPremWorkspace() {
       {loading ? (
         <div
           aria-busy="true"
-          className="overflow-hidden rounded-2xl border border-foreground bg-card p-6 shadow-soft"
+          className="w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-foreground bg-card p-6 shadow-soft"
         >
-          <div className="space-y-3 animate-pulse">
+          <div className="animate-pulse space-y-3">
             <div className="h-3 w-28 rounded bg-surface" />
-            <div className="h-5 w-64 rounded bg-surface" />
+            <div className="h-5 w-full max-w-64 rounded bg-surface" />
             <div className="mt-4 h-12 w-full rounded-xl bg-surface" />
             <div className="h-12 w-full rounded-xl bg-surface" />
           </div>
@@ -441,18 +489,18 @@ export function ViuPremWorkspace() {
       ) : activeItem ? (
         <article
           id="viu-ticket-card"
-          className="animate-fade-up overflow-hidden rounded-2xl border border-foreground bg-card shadow-[6px_6px_0_0_var(--ink)]"
+          className="animate-fade-up w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-foreground bg-card shadow-[6px_6px_0_0_var(--ink)]"
         >
           {/* Matte-Ink Screening Header */}
-          <div className="viu-reel-card p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="viu-reel-card min-w-0 p-5 sm:p-6">
+            <div className="flex min-w-0 flex-wrap items-start justify-between gap-4">
               <div className="min-w-0">
                 <p className="flex items-center gap-2 font-mono text-[11px] tracking-wider text-white/65 uppercase">
                   <span
-                    className="inline-block h-2 w-2 rounded-full bg-[var(--viu-gold)]"
+                    className="inline-block h-2 w-2 shrink-0 rounded-full bg-[var(--viu-gold)]"
                     aria-hidden="true"
                   />
-                  <span>TIKET STREAMING · STATUS PAKET</span>
+                  <span className="truncate">TIKET STREAMING · STATUS PAKET</span>
                 </p>
                 <h2 className="mt-2 break-words font-mono text-base font-semibold text-white sm:text-lg">
                   {activeResult?.packageStatus || "VIU | PREMIUM"}
@@ -463,6 +511,11 @@ export function ViuPremWorkspace() {
                 <span className="rounded-md bg-[var(--viu-gold)] px-2.5 py-1 text-[var(--viu-ink)]">
                   {activeResult?.planDuration || "PREMIUM"}
                 </span>
+                {activeItem.fallbackUsed && (
+                  <span className="rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-white">
+                    FALLBACK
+                  </span>
+                )}
                 {activeResult?.accountNumber !== undefined && (
                   <span className="rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-white tabular-nums">
                     NO. #{activeResult.accountNumber}
@@ -476,9 +529,43 @@ export function ViuPremWorkspace() {
           <div className="viu-ticket-tear" aria-hidden="true" />
 
           {/* Credentials Stub */}
-          <div className="space-y-4 p-5 sm:p-6">
+          <div className="min-w-0 space-y-4 p-5 sm:p-6">
+            {rawEmail && (
+              <div className="min-w-0">
+                <span className="mb-1.5 block font-mono text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  Email Akun
+                </span>
+                <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-input bg-surface px-3.5 py-2.5">
+                  <span
+                    id="viu-account-email"
+                    className="min-w-0 flex-1 break-all font-mono text-sm font-semibold text-foreground sm:text-base"
+                  >
+                    {rawEmail}
+                  </span>
+                  <Button
+                    type="button"
+                    id="btn-viu-copy-email"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 gap-1.5"
+                    onClick={() => copyText(rawEmail, "email", "Email")}
+                  >
+                    <i
+                      className={
+                        copiedField === "email"
+                          ? "fa-solid fa-check text-success"
+                          : "fa-regular fa-copy"
+                      }
+                      aria-hidden="true"
+                    />
+                    <span>{copiedField === "email" ? "Disalin" : "Salin"}</span>
+                  </Button>
+                </div>
+              </div>
+            )}
+
             {rawPhone && (
-              <div>
+              <div className="min-w-0">
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                     Nomor HP / Telepon
@@ -492,10 +579,10 @@ export function ViuPremWorkspace() {
                     {formatPhone ? "Format asli" : "Format +62"}
                   </button>
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-input bg-surface px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-input bg-surface px-3.5 py-2.5">
                   <span
                     id="viu-account-phone"
-                    className="break-all font-mono text-sm font-semibold text-foreground sm:text-base"
+                    className="min-w-0 flex-1 break-all font-mono text-sm font-semibold text-foreground sm:text-base"
                   >
                     {formatPhoneDisplay(rawPhone, formatPhone)}
                   </span>
@@ -522,14 +609,14 @@ export function ViuPremWorkspace() {
             )}
 
             {rawPassword && (
-              <div>
+              <div className="min-w-0">
                 <span className="mb-1.5 block font-mono text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                   Password Akun
                 </span>
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-input bg-surface px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-input bg-surface px-3.5 py-2.5">
                   <span
                     id="viu-account-password"
-                    className={`break-all font-mono text-sm font-semibold sm:text-base ${
+                    className={`min-w-0 flex-1 break-all font-mono text-sm font-semibold sm:text-base ${
                       showPassword ? "text-foreground" : "tracking-[0.2em] text-muted-foreground"
                     }`}
                   >
@@ -577,13 +664,26 @@ export function ViuPremWorkspace() {
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground">
-              <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground">
+              <div className="flex min-w-0 flex-wrap items-center gap-3 font-mono text-[11px]">
                 <span>Diambil {formatTimeId(activeItem.fetchedAt)}</span>
                 {activeItem.data.creator && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span>Creator: {activeItem.data.creator}</span>
+                    <span className="break-all">Creator: {activeItem.data.creator}</span>
+                  </>
+                )}
+                {saluranUrl && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <a
+                      href={saluranUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline underline-offset-4 hover:text-foreground"
+                    >
+                      Saluran
+                    </a>
                   </>
                 )}
               </div>
@@ -593,7 +693,7 @@ export function ViuPremWorkspace() {
                 id="btn-viu-toggle-json"
                 onClick={() => setShowJson((v) => !v)}
                 aria-expanded={showJson}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] font-medium text-foreground transition-colors hover:border-foreground"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] font-medium text-foreground transition-colors hover:border-foreground"
               >
                 <i className="fa-solid fa-code text-[10px]" aria-hidden="true" />
                 <span>{showJson ? "Tutup JSON" : "Respons JSON"}</span>
@@ -602,15 +702,19 @@ export function ViuPremWorkspace() {
           </div>
 
           {showJson && (
-            <div className="border-t border-foreground/20 bg-[var(--viu-ink)] text-white/90">
-              <div className="flex items-center justify-between border-b border-white/10 px-5 py-2.5 font-mono text-[11px] text-white/65">
-                <span>GET /api/premium/viu · 200 OK</span>
+            <div className="w-full max-w-full min-w-0 overflow-hidden border-t border-foreground/20 bg-[var(--viu-ink)] text-white/90">
+              <div className="flex min-w-0 items-center justify-between gap-2 border-b border-white/10 px-5 py-2.5 font-mono text-[11px] text-white/65">
+                <span className="min-w-0 flex-1 truncate">
+                  {activeItem.fallbackUsed
+                    ? `POST ${activeItem.fallbackProvider || "viu.interflazz.my.id"}/?action=account · 200 OK`
+                    : "GET /api/premium/viu · 200 OK"}
+                </span>
                 <button
                   type="button"
                   onClick={() =>
                     copyText(JSON.stringify(activeItem.data, null, 2), "json", "Respons JSON")
                   }
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-white/80 hover:bg-white/10 hover:text-white"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-white/80 hover:bg-white/10 hover:text-white"
                 >
                   <i
                     className={copiedField === "json" ? "fa-solid fa-check" : "fa-regular fa-copy"}
@@ -619,7 +723,7 @@ export function ViuPremWorkspace() {
                   <span>{copiedField === "json" ? "Tersalin" : "Salin"}</span>
                 </button>
               </div>
-              <pre className="overflow-x-auto px-5 py-4 font-mono text-xs leading-relaxed">
+              <pre className="w-0 min-w-full max-w-full overflow-x-auto px-5 py-4 font-mono text-xs leading-relaxed">
                 <code>{JSON.stringify(activeItem.data, null, 2)}</code>
               </pre>
             </div>
@@ -628,7 +732,7 @@ export function ViuPremWorkspace() {
       ) : (
         <div
           id="viu-empty-state"
-          className="overflow-hidden rounded-2xl border border-dashed border-input bg-card/70"
+          className="w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-dashed border-input bg-card/70"
         >
           <div className="flex flex-col items-center px-6 py-12 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-foreground bg-[var(--viu-gold)] text-[var(--viu-ink)] shadow-[3px_3px_0_0_var(--ink)]">
@@ -649,26 +753,26 @@ export function ViuPremWorkspace() {
 
       {/* Cinema Screening Pipeline */}
       <div
-        className="rounded-xl border border-border bg-surface p-4 sm:p-5"
+        className="w-full max-w-full min-w-0 overflow-hidden rounded-xl border border-border bg-surface p-4 sm:p-5"
         aria-label="Alur pengambilan tiket Viu Premium"
       >
-        <div className="mb-3 flex items-center justify-between font-mono text-[11px] text-muted-foreground">
-          <span className="flex items-center gap-2">
+        <div className="mb-3 flex min-w-0 items-center justify-between gap-2 font-mono text-[11px] text-muted-foreground">
+          <span className="flex min-w-0 items-center gap-2">
             <i
-              className="fa-solid fa-clapperboard text-[10px] text-foreground"
+              className="fa-solid fa-clapperboard shrink-0 text-[10px] text-foreground"
               aria-hidden="true"
             />
-            <span>ALUR SCREENING PROXY</span>
+            <span className="truncate">ALUR SCREENING PROXY</span>
           </span>
-          <span>{config?.endpointHost || "api.theresav.com"}</span>
+          <span className="shrink-0">{config?.endpointHost || "api.theresav.com"}</span>
         </div>
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-4">
           {cinemaSteps.map((step, idx) => (
             <div
               key={step.title}
-              className="relative flex items-center gap-3 sm:flex-col sm:items-start"
+              className="relative flex min-w-0 items-center gap-3 sm:flex-col sm:items-start"
             >
-              <div className="flex w-full items-center gap-3">
+              <div className="flex w-full min-w-0 items-center gap-3">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-foreground/20 bg-card text-foreground shadow-2xs">
                   <i className={`${step.icon} text-xs`} aria-hidden="true" />
                 </div>
@@ -696,7 +800,7 @@ export function ViuPremWorkspace() {
       {/* Arsip Tiket (Local History) */}
       {history.length > 0 && (
         <SpotlightSurface interactive={false} className="p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pb-4">
             <h2 className="flex items-center gap-2 font-mono text-xs font-semibold text-foreground">
               <i className="fa-solid fa-film text-primary" aria-hidden="true" />
               <span>ARSIP TIKET TERSIMPAN ({history.length})</span>
@@ -711,15 +815,19 @@ export function ViuPremWorkspace() {
             </button>
           </div>
 
-          <ul className="divide-y divide-border/80 rounded-xl border border-border bg-surface/50">
+          <ul className="w-full min-w-0 divide-y divide-border/80 overflow-hidden rounded-xl border border-border bg-surface/50">
             {history.map((item) => {
               const isActive = activeItem?.id === item.id;
               const res = item.data.result ?? {};
-              const phone = res.phoneNumber ? String(res.phoneNumber) : "Akun Viu";
+              const identity = res.phoneNumber
+                ? String(res.phoneNumber)
+                : res.email
+                  ? String(res.email)
+                  : "Akun Viu";
               return (
                 <li
                   key={item.id}
-                  className={`flex items-center justify-between gap-3 px-4 py-3 transition-colors ${
+                  className={`flex min-w-0 items-center justify-between gap-3 px-4 py-3 transition-colors ${
                     isActive ? "bg-[var(--viu-gold-soft)]" : "hover:bg-card/60"
                   }`}
                 >
@@ -733,14 +841,19 @@ export function ViuPremWorkspace() {
                     className="min-w-0 flex-1 cursor-pointer text-left"
                   >
                     <p className="flex flex-wrap items-center gap-2 font-mono text-xs font-semibold text-foreground sm:text-sm">
-                      <span className="truncate">{phone}</span>
+                      <span className="truncate">{identity}</span>
+                      {item.fallbackUsed && (
+                        <span className="rounded border border-border bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                          FALLBACK
+                        </span>
+                      )}
                       {res.accountNumber !== undefined && (
                         <span className="rounded border border-border bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground tabular-nums">
                           #{res.accountNumber}
                         </span>
                       )}
                     </p>
-                    <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
                       {res.planDuration || "Premium"} · {formatTimeId(item.fetchedAt)}
                     </p>
                   </button>
